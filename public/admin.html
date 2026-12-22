@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
+<style>body{background:#111;color:#fff;font-family:sans-serif;padding:16px}input,button{padding:12px;border-radius:10px;border:1px solid #333;background:#222;color:#fff;width:100%;margin:6px 0}button{background:#f1c40f;color:#000;font-weight:bold}.card{background:#1e1e1e;border:1px solid #333;border-radius:12px;padding:12px;margin:10px 0}.ok{background:#2ecc71;color:#000}.no{background:#e74c3c;color:#fff}</style></head>
+<body>
+<h2>Admin Panel</h2>
+<div id="login">
+<input id="code" type="password" placeholder="Enter Secret Code">
+<button onclick="login()">Open</button>
+<p id="err" style="color:#e74c3c"></p>
+</div>
+<div id="main" style="display:none">
+<button onclick="load()">Refresh Requests</button>
+<div id="list">Loading...</div>
+</div>
+<script>
+const SECRET = "pomipomigame1";
+let KEY = "";
+function login(){
+  const v = document.getElementById('code').value.trim();
+  if(v !== SECRET){ document.getElementById('err').textContent = "Wrong code"; return; }
+  KEY = v;
+  document.getElementById('login').style.display = "none";
+  document.getElementById('main').style.display = "block";
+  load();
+}
+async function load(){
+  const r = await fetch('/api/admin/wallet', { headers: { 'x-admin-key': KEY } });
+  const j = await r.json();
+  const list = document.getElementById('list');
+  if(!j.list || !j.list.length){ list.innerHTML = "<p>No pending requests</p>"; return; }
+  list.innerHTML = "";
+  for(const x of j.list){
+    const d = document.createElement('div'); d.className = "card";
+    d.innerHTML = "<b>" + x.userName + " (" + x.userUid + ")</b><br>" + (x.type === 'deposit' ? "⬆️ Deposit " : "⬇️ Withdraw ") + x.amount + " PKR<br>" + (x.type === 'deposit' ? "TxID: " + x.txid + "<br>Sender: " + x.sender : "Method: " + x.method + "<br>Account: " + x.account) + "<br><small>" + new Date(x.createdAt).toLocaleString() + "</small><br><br>";
+    const a = document.createElement('button'); a.className = "ok"; a.textContent = "Approve";
+    a.onclick = async () => { await fetch('/api/admin/wallet-action', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: JSON.stringify({ id: x.id, action: 'approve' }) }); load(); };
+    const rj = document.createElement('button'); rj.className = "no"; rj.textContent = "Reject";
+    rj.onclick = async () => { await fetch('/api/admin/wallet-action', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: JSON.stringify({ id: x.id, action: 'reject' }) }); load(); };
+    d.append(a, rj); list.append(d);
+  }
+}
+</script></body></html>

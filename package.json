@@ -1,0 +1,1 @@
+{"name":"pomi-ludo","version":"1.0.0","description":"Pomi Ludo - online multiplayer Ludo (zero dependency)","type":"module","engines":{"node":">=20"},"scripts":{"start":"node server/server.js","test":"node tests/engine.test.mjs && node tests/server.test.mjs"},"license":"UNLICENSED"}
