@@ -58,14 +58,14 @@ export class Store {
   createUser(p) {
     const u = {
       id: crypto.randomBytes(12).toString('hex'), uid: this.newUid(), name: 'Player', avatar: crypto.randomInt(AVATARS),
-      phone: null, email: null, google: null, fb: null, pass: null, guest: false, coins: 1000, xp: 0,
+      phone: null, email: null, google: null, fb: null, pass: null, guest: false, coins: 0, xp: 0,
       created: Date.now(), last: Date.now(), stats: { games: 0, wins: 0, captures: 0, home: 0 }, week: { k: weekKey(), wins: 0 },
       friends: [], reqIn: [], reqOut: [], recent: [], skins: { board: 'classic', dice: 'classic', frame: 'none' }, ads: { day: '', n: 0 }, daily: { last: '', streak: 0 }, refillAt: 0,
       missions: { day: dayKey(), p: { play: 0, win: 0, cap: 0 }, claimed: {} }, blocked: false, fails: 0, lockUntil: 0, ...p,
     };
     this._index(u); this.touch(); return u;
   }
-  newSession(uid) { const t = crypto.randomBytes(24).toString('hex'); this.sessions.set(t, { t, uid, exp: Date.now() + 30 * 864e5 }); this.touch(); return t; }
+  newSession(uid) { const t = crypto.randomBytes(24).toString('hex'); this.sessions.set(t, { t, uid, exp: Date.now() + 365 * 864e5 }); this.touch(); return t; }
   userByToken(t) { const s = this.sessions.get(t); if (!s) return null; if (s.exp < Date.now()) { this.sessions.delete(t); return null; } return this.users.get(s.uid) || null; }
   dropUserSessions(userId) { for (const [t, s] of this.sessions) if (s.uid === userId) this.sessions.delete(t); this.touch(); }
   dropSession(t) { this.sessions.delete(t); this.touch(); }
