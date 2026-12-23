@@ -88,7 +88,7 @@ export function openFriends(start = 'friends') {
   let data = { friends: [], incoming: [], outgoing: [], recent: [] }, results = null, q = '';
   const post = (act, u) => safe(async () => { await net.api('/api/friends/' + act, { method: 'POST', body: { uid: u.uid } }); sound.click(); await load(); if (results) search(); });
   const load = async () => { const r = await safe(() => net.api('/api/friends')); if (r) { data = r; render(); } };
-  const row = (u, sub, ...btns) => h('div', { class: 'frow' }, h('div', { class: 'avw' }, face(u, 42), u.online !== undefined && h('i', { class: 'od' + (u.online ? ' on' : '') })), h('div', { class: 'fn' }, h('b', {}, u.name), h('small', {}, sub ?? u.uid)), ...btns);
+  const row = (u, sub, ...btns) => h('div', { class: 'frow' }, h('div', { class: 'avw' }, face(u, 42), u.online !== undefined && h('i', { class: 'od' + (u.online ? ' on' : '') })), h('div', { class: 'fn' }, h('b', {}, u.name), h('small', {}, (sub ?? u.uid) + (u.online !== undefined && !/Online|Offline/.test(sub || '') ? (u.online ? ' · Online' : ' · Offline') : ''))), ...btns);
   const relBtn = u => u.friend ? h('span', { class: 'pill ok' }, 'Friends') : u.sent ? h('span', { class: 'pill' }, 'Pending') : u.received ? h('button', { class: 'btn gold sm', onclick: () => post('accept', u) }, 'Accept') : h('button', { class: 'btn gold sm', onclick: () => post('request', u) }, 'Add Friend');
   const invite = f => { mod.close(true); net.send({ t: 'room_create', mode: 'quick', players: 2, fee: 0 }); const off = net.on('room', () => { off(); net.send({ t: 'invite', uid: f.uid }); toast(`Invite sent to ${f.name}`, 'ok'); }); };
   const empty = t => h('div', { class: 'empty' }, t);
@@ -111,7 +111,7 @@ export function openFriends(start = 'friends') {
     } else {
       content = h('div', {}, h('div', { class: 'olab' }, 'Friends'), data.friends.length ? h('div', { class: 'flist' }, data.friends.map(f => row(f, f.online ? (f.inGame ? 'Online · In a game' : 'Online') : 'Offline',
         h('button', { class: 'btn blue sm', onclick: () => { mod.close(true); import('./screens2.js').then(s => s.openChat('dm', f.uid)); } }, icon('chat')), h('button', { class: 'btn gold sm', disabled: !f.online || f.inGame, onclick: () => invite(f) }, f.online ? 'Invite' : 'Offline')))) : empty('No friends yet. Use the Search tab to find players.'),
-        h('div', { class: 'olab' }, 'Recent players'), data.recent.length ? h('div', { class: 'flist' }, data.recent.map(u => row(u, `${u.uid} · Level ${u.level}`, relBtn(u)))) : empty('Players you play with will appear here.'));
+        h('div', { class: 'olab' }, 'Recent players'), data.recent.length ? h('div', { class: 'flist' }, data.recent.map(u => row(u, `${u.uid} · Level ${u.level} · ${u.online ? 'Online' : 'Offline'}`, relBtn(u)))) : empty('Players you play with will appear here.'));
     }
     const inc = data.incoming.length;
     fill(body, h('div', { class: 'tabs' }, [['search', 'Search'], ['req', 'Requests', inc], ['friends', 'Friends', data.friends.filter(f => f.online).length]].map(([k, l, n]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; render(); } }, l, n ? h('em', { class: 'bdg' }, n) : null))), content);

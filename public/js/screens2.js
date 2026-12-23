@@ -94,19 +94,20 @@ export function openSocial() {
   const body = h('div', { class: 'social' }); let tab = 'friends'; const mod = modal(body, { title: 'Social', cls: 'full' });
   let data = { friends: [], incoming: [], outgoing: [] };
   const load = async () => { const r = await safe(() => net.api('/api/friends')); if (r) { data = r; render(); } };
-  const row = (u, ...btns) => h('div', { class: 'frow', onclick: ev => { if (!ev.target.closest('button')) openPlayer(u.uid); } }, h('div', { class: 'avw' }, avatar(u.avatar, 42), u.online !== undefined && h('i', { class: 'od' + (u.online ? ' on' : '') })), h('div', { class: 'fn' }, h('b', {}, u.name), h('small', {}, u.uid + ' · Lv ' + u.level + (u.inGame ? ' · In game' : u.online ? ' · Online' : ''))), ...btns);
+  const row = (u, ...btns) => h('div', { class: 'frow', onclick: ev => { if (!ev.target.closest('button')) openPlayer(u.uid); } }, h('div', { class: 'avw' }, avatar(u.avatar, 42), u.online !== undefined && h('i', { class: 'od' + (u.online ? ' on' : '') })), h('div', { class: 'fn' }, h('b', {}, u.name), h('small', {}, u.uid + ' · Lv ' + u.level + (u.inGame ? ' · In game' : u.online ? ' · Online' : ' · Offline'))), ...btns);
   const render = () => {
     const inc = data.incoming.length;
     let content;
     if (tab === 'friends') content = data.friends.length ? h('div', { class: 'flist' }, data.friends.map(f => row(f, h('button', { class: 'btn blue sm', onclick: () => { mod.close(true); openChat('dm', f.uid); } }, icon('chat'), f.unread ? h('em', { class: 'bdg' }, f.unread) : null)))) : h('div', { class: 'empty' }, 'No friends yet. Use the "Add" tab to find players by Player ID 👥');
     else if (tab === 'req') content = data.incoming.length ? h('div', { class: 'flist' }, data.incoming.map(u => row(u, h('button', { class: 'btn gold sm', onclick: () => safe(async () => { await net.api('/api/friends/accept', { method: 'POST', body: { uid: u.uid } }); sound.coin(); load(); }) }, 'Accept'), h('button', { class: 'btn ghost sm', onclick: () => safe(async () => { await net.api('/api/friends/decline', { method: 'POST', body: { uid: u.uid } }); load(); }) }, '✕')))) : h('div', { class: 'empty' }, 'No pending requests.');
+    else if (tab === 'recent') content = data.recent?.length ? h('div', { class: 'flist' }, data.recent.map(u => row(u, h('button', { class: 'btn gold sm', disabled: u.friend || u.sent, onclick: e => safe(async () => { await net.api('/api/friends/request', { method: 'POST', body: { uid: u.uid } }); e.target.textContent = 'Sent ✓'; e.target.disabled = true; sound.pop(); }) }, u.friend ? 'Friend' : u.sent ? 'Sent ✓' : 'Add Friend')))) : h('div', { class: 'empty' }, 'Players you play with will appear here.');
     else {
       const q = h('input', { class: 'fld', placeholder: 'Pomi ID (POMI-1234) or name', enterkeyhint: 'search' }), res = h('div', { class: 'flist' });
       const search = () => safe(async () => { const r = await net.api('/api/users/search?q=' + encodeURIComponent(q.value)); res.replaceChildren(...(r.users.length ? r.users.map(u => row(u, h('button', { class: 'btn gold sm', disabled: u.friend || u.sent, onclick: e => safe(async () => { await net.api('/api/friends/request', { method: 'POST', body: { uid: u.uid } }); e.target.textContent = 'Sent ✓'; e.target.disabled = true; sound.pop(); }) }, u.friend ? 'Friend' : u.sent ? 'Sent ✓' : 'Add'))) : [h('div', { class: 'empty' }, 'No players found')])); });
       q.addEventListener('keydown', e => e.key === 'Enter' && search());
       content = h('div', {}, h('div', { class: 'myid', onclick: () => { copyText(net.me.uid); toast('ID copied'); } }, 'Your ID: ', h('b', {}, net.me.uid), ' ', icon('copy')), h('div', { class: 'ciw' }, q, h('button', { class: 'sendb', onclick: search }, icon('search'))), res);
     }
-    fill(body, tabs([['friends', 'Friends', data.friends.filter(f => f.online).length || ''], ['req', 'Requests', inc || ''], ['add', 'Add']], tab, k => { tab = k; render(); }), content);
+    fill(body, tabs([['friends', 'Friends', data.friends.filter(f => f.online).length || ''], ['req', 'Requests', inc || ''], ['recent', 'Recent'], ['add', 'Add']], tab, k => { tab = k; render(); }), content);
   };
   render(); load(); const o1 = net.on('friends', () => { if (document.body.contains(body)) load(); else o1(); }); const o2 = net.on('presence', () => { if (document.body.contains(body)) load(); });
 }

@@ -70,7 +70,7 @@ export class Store {
   dropUserSessions(userId) { for (const [t, s] of this.sessions) if (s.uid === userId) this.sessions.delete(t); this.touch(); }
   dropSession(t) { this.sessions.delete(t); this.touch(); }
   dmKey(a, b) { return a < b ? a + ':' + b : b + ':' + a; }
-  addDm(a, b, msg) { const k = this.dmKey(a, b); (this.dms[k] ||= []).push(msg); if (this.dms[k].length > 80) this.dms[k].shift(); this.touch(); }
+  addDm(a, b, msg) { const k = this.dmKey(a, b); const cut = Date.now() - 24 * 3600e3; this.dms[k] = (this.dms[k] || []).filter(x => x.t > cut); this.dms[k].push(msg); if (this.dms[k].length > 80) this.dms[k].shift(); this.touch(); }
 }
 
 export const hashPw = (pw, salt = crypto.randomBytes(16).toString('hex')) => new Promise((res, rej) =>

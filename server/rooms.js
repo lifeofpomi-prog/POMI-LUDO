@@ -6,7 +6,7 @@ import { levelOf, dayKey, weekKey, clean } from './store.js';
 
 export const CFG = {
   TURN_MS: 15000, ROBOT_MS: [2200, 4200], MAX_GAME_MS: 20 * 60e3,
-  COMMISSION: 0.1, HOP_MS: 190, FEES: [0, 100, 500, 1000, 5000, 20000], VIP_FEES: [20000, 50000, 100000],
+  COMMISSION: 0.1, HOP_MS: 190, FEES: [0, 100, 200, 300, 500, 1000, 5000, 20000], VIP_FEES: [20000, 50000, 100000],
 };
 export const REACTIONS = ['😂', '😎', '👍', '😡', '😭', '🔥', '😍', '👏', '🤯', '🙏', '😴', '🍀'];
 const SPEED = +process.env.GAME_SPEED || 1; // tests only
@@ -225,7 +225,7 @@ export class Games {
       const share = won && room.fee > 0 ? Math.floor(prize / winners.length) : 0;
       let coins = notInControl ? 0 : share, xp = notInControl ? 0 : won ? 100 : 30; // win = 100 XP, loss = 30 XP
       const lvOld = levelOf(u.xp); u.coins += coins; paidOut += coins; u.xp += xp; const lvNew = levelOf(u.xp);
-      let bonus = 0; if (lvNew > lvOld) { bonus = 100 * lvNew; u.coins += bonus; }
+      let bonus = 0; if (lvNew > lvOld) { let bonus = 0;; u.coins += bonus; }
       const credit = !notInControl; const wk = weekKey(); if (u.week.k !== wk) u.week = { k: wk, wins: 0 };
       u.stats.games++; if (won && credit) { u.stats.wins++; u.week.wins++; } u.stats.captures += caps; u.stats.home += E.homeCount(st, info.seat);
       const dk = dayKey(); if (u.missions.day !== dk) u.missions = { day: dk, p: { play: 0, win: 0, cap: 0 }, claimed: {} };

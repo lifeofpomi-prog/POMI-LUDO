@@ -333,14 +333,14 @@ async function api(req, res, url) {
     const get = ids => ids.map(id => store.users.get(id)).filter(Boolean);
     const fr = get(me.friends).map(f => ({ ...friendRow(f), unread: (me.unread || {})[f.id] || 0 })).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
     const tag = u => ({ ...publicUser(u), online: conns.has(u.id), friend: isFriend(me, u), sent: me.reqOut.includes(u.id), received: me.reqIn.includes(u.id) });
-    return J(res, 200, { friends: fr, incoming: get(me.reqIn).map(publicUser), outgoing: get(me.reqOut).map(publicUser), recent: get(me.recent || []).filter(u => u !== me).map(tag) });
+    return J(res, 200, { friends: fr, incoming: get(me.reqIn).map(tag), outgoing: get(me.reqOut).map(tag), recent: get(me.recent || []).filter(u => u !== me).map(tag) });
   }
   if (m === 'GET' && p === '/api/users/search') {
     const q = String(url.searchParams.get('q') || '').trim(); if (q.length < 2) return J(res, 200, { users: [] });
     const exact = store.byUid.get(q.toUpperCase().replace(/^POMI(\d)/, 'POMI-$1')) || store.byUid.get('POMI-' + q);
     const out = new Map(); if (exact) out.set(exact.id, exact);
     if (out.size < 10) for (const u of store.users.values()) { if (u.name.toLowerCase().startsWith(q.toLowerCase())) out.set(u.id, u); if (out.size >= 10) break; }
-    return J(res, 200, { users: [...out.values()].filter(u => u !== me).map(u => ({ ...publicUser(u), friend: isFriend(me, u), sent: me.reqOut.includes(u.id), received: me.reqIn.includes(u.id) })) });
+    return J(res, 200, { users: [...out.values()].filter(u => u !== me).map(u => ({ ...publicUser(u), online: conns.has(u.id), friend: isFriend(me, u), sent: me.reqOut.includes(u.id), received: me.reqIn.includes(u.id) })) });
   }
   if (m === 'GET' && p.startsWith('/api/profile/')) {
     const u = store.byUid.get(decodeURIComponent(p.slice(13))); if (!u) return J(res, 404, { error: 'Player not found.' });
@@ -363,7 +363,7 @@ async function api(req, res, url) {
   if (m === 'GET' && p.startsWith('/api/dm/')) {
     const t = store.byUid.get(decodeURIComponent(p.slice(8))); if (!t || !isFriend(me, t)) return J(res, 403, { error: 'You can only chat with friends.' });
     if (me.unread?.[t.id]) { delete me.unread[t.id]; store.touch(); hub.userChanged(me); }
-    return J(res, 200, { msgs: (store.dms[store.dmKey(me.id, t.id)] || []).map(x => ({ from: x.f === me.id ? me.uid : t.uid, text: x.x, ts: x.t })) });
+    return J(res, 200, { msgs: (store.dms[store.dmKey(me.id, t.id)] || []).filter(x => x.t > Date.now() - 24 * 3600e3).map(x => ({ from: x.f === me.id ? me.uid : t.uid, text: x.x, ts: x.t })) });
   }
   if (m === 'GET' && p === '/api/lobby') return J(res, 200, { msgs: store.lobby.slice(-40) });
   return J(res, 404, { error: 'Not found' });

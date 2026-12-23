@@ -168,7 +168,7 @@ export function homeScreen() {
 const FORMATS = [['p2', '2 Players'], ['p3', '3 Players'], ['p4', '4 Players'], ['team', 'Team 2v2']];
 const fmtKey = o => (o.teams ? 'team' : 'p' + (o.players || 4));
 const fromKey = k => (k === 'team' ? { teams: true, players: 4 } : { teams: false, players: +k.slice(1) });
-function optionsSheet({ title, fees, defaults, cta, free = false, onGo, note, formats = FORMATS }) {
+function optionsSheet({ title, fees, defaults, cta, free = false, onGo, note, formats = FORMATS, code = false }) {
   const st = { mode: defaults.mode || 'quick', fmt: formats.some(f => f[0] === fmtKey(defaults)) ? fmtKey(defaults) : formats[formats.length - 2][0], fee: fees.includes(defaults.fee) ? defaults.fee : fees[0] };
   const body = h('div', { class: 'opts' }); let m;
   const render = () => {
@@ -180,13 +180,15 @@ function optionsSheet({ title, fees, defaults, cta, free = false, onGo, note, fo
       !free && h('div', {}, h('div', { class: 'olab' }, 'Entry fee'), h('div', { class: 'feegrid' }, fees.map(x => h('button', { class: 'fee' + (st.fee === x ? ' on' : '') + ((me.balance || 0) < x ? ' low' : ''), onclick: () => { if ((me.balance || 0) < x) { toast('Not enough balance for this table', 'err'); sound.error(); return; } st.fee = x; sound.click(); render(); } }, x ? coin() : null, h('b', {}, fmtFee(x)))))),
       !free && st.fee > 0 && h('div', { class: 'prize' }, f.teams ? 'Winning team: ' : 'Winner gets ', coin(), h('b', {}, fmt(prize)), f.teams ? ' (' + fmt(Math.floor(prize / 2)) + ' each)' : ''),
       note && h('div', { class: 'odesc' }, note),
+      code && h('div', { class: 'row2' }, h('button', { class: 'btn blue', onclick: () => { sound.click(); m.close(true); net.send({ t: 'room_create', mode: st.mode, fee: st.fee, ...f }); } }, 'Create Code'), h('button', { class: 'btn blue', onclick: () => { sound.click(); m.close(true); joinSheet(); } }, 'Join Code')),
       h('button', { class: 'btn gold big', onclick: () => { sound.click(); m.close(true); onGo({ mode: st.mode, fee: st.fee, ...f }); } }, cta)].filter(Boolean));
+      
   };
   m = modal(body, { sheet: true, title }); render(); return m;
 }
-const CFG_FEES = () => net.cfg.fees || [0, 100, 500, 1000, 5000, 20000];
+const CFG_FEES = () => net.cfg.fees || [0, 100, 200, 300, 500, 1000, 5000, 20000]
 function playSheet({ mode, teams = false }) {
-  optionsSheet({ title: teams ? 'Team Match (2 vs 2)' : 'Play Online', fees: CFG_FEES(), defaults: { ...lastOpts, mode, teams: teams || lastOpts.teams }, cta: 'FIND PLAYERS', note: 'You are matched with real players only.', onGo: o => startQueue(o) });
+  optionsSheet({ title: teams ? 'Team Match (2 vs 2)' : 'Play Online', fees: CFG_FEES(), defaults: { ...lastOpts, mode, teams: teams || lastOpts.teams }, cta: 'FIND PLAYERS', code: true, note: 'You are matched with real players only.', onGo: o => startQueue(o) });
 }
 function vipSheet(mode) {
   const lv = net.me.level;
@@ -196,7 +198,7 @@ function vipSheet(mode) {
 function privateSheet(mode) {
   const b = (cls, t, s, fn) => h('button', { class: 'bigopt ' + cls, onclick: fn }, h('b', {}, t), h('small', {}, s));
   const m = modal(h('div', { class: 'bigopts' },
-    b('o1', 'Create Room', 'Get a code and play with friends — 2, 3, 4 players or teams', () => { m.close(true); optionsSheet({ title: 'Create Room', fees: [0, 100, 500, 1000, 5000], defaults: { mode, players: 4, fee: 0 }, cta: 'CREATE ROOM', note: 'Friends join with your room code. Entry Rs. is optional.', onGo: o => { if (!net.send({ t: 'room_create', ...o })) toast('No connection to the server', 'err'); } }); }),
+    b('o1', 'Create Room', 'Get a code and play with friends — 2, 3, 4 players or teams', () => { m.close(true); optionsSheet({ title: 'Create Room', fees: [0, 100, 200, 300, 500, 1000, 5000], defaults: { mode, players: 4, fee: 0 }, cta: 'CREATE ROOM', note: 'Friends join with your room code. Entry Rs. is optional.', onGo: o => { if (!net.send({ t: 'room_create', ...o })) toast('No connection to the server', 'err'); } }); }),
     b('o2', 'Join with Code', 'Enter the room code your friend shared', () => { m.close(true); joinSheet(); })), { sheet: true, title: 'Private Room' });
 }
 function joinSheet() {
