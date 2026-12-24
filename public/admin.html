@@ -5,40 +5,78 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pomi Ludo Admin</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#0f1226;color:#fff;margin:0;padding:14px}
-h1{font-size:22px} h2{font-size:17px;margin:24px 0 8px}
-input,button{padding:10px;border-radius:8px;border:0;font-size:15px}
-input{background:#fff;color:#111;width:100%;box-sizing:border-box;margin:6px 0}
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#0f1226;color:#fff;margin:0;padding:14px;max-width:1100px;margin:auto}
+h1{font-size:24px;margin:6px 0} h2{font-size:18px;margin:20px 0 10px}
+input,button{padding:11px 14px;border-radius:9px;border:0;font-size:15px}
+input{background:#fff;color:#111;width:100%;margin:6px 0}
 button{background:#f5b301;color:#111;font-weight:bold;cursor:pointer}
-button.red{background:#e74c3c;color:#fff} button.grey{background:#444;color:#fff}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-.card{background:rgba(255,255,255,.07);border-radius:12px;padding:12px}
-.card b{font-size:21px;display:block} .card span{opacity:.7;font-size:12px}
-table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left;vertical-align:top}
+button.red{background:#e74c3c;color:#fff} button.grey{background:#3a3f63;color:#fff} button.green{background:#2ecc71;color:#fff}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;position:sticky;top:0;background:#0f1226;padding:8px 0;z-index:5}
+.tabs button{background:#23284d;color:#fff;position:relative}
+.tabs button.on{background:#f5b301;color:#111}
+.badge{background:#e74c3c;color:#fff;border-radius:20px;padding:1px 8px;font-size:12px;margin-left:6px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:14px}
+.card b{font-size:22px;display:block} .card span{opacity:.7;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px;background:rgba(255,255,255,.04);border-radius:12px}
+td,th{padding:9px 7px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left;vertical-align:top}
+th{opacity:.75;font-size:12px;text-transform:uppercase}
 .on{color:#2ecc71;font-weight:bold} .off{opacity:.55}
-img.shot{max-width:240px;width:100%;border-radius:10px;display:block;margin:8px 0}
-.row{display:flex;gap:8px;flex-wrap:wrap} .small{font-size:12px;opacity:.75}
+img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .small{font-size:12px;opacity:.75}
+.tag{display:inline-block;background:#23284d;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:bold}
+.tag.dep{background:#14532d} .tag.wd{background:#7c2d12} .tag.rep{background:#713f12}
+.empty{background:rgba(255,255,255,.05);border-radius:12px;padding:18px;text-align:center;opacity:.8}
+.sec{display:none} .sec.on{display:block}
+.reptext{white-space:pre-wrap;line-height:1.55;margin:10px 0;font-size:15px}
 </style>
 </head>
 <body>
 <h1>👑 Pomi Ludo Admin</h1>
 <div id="login">
-  <p>Admin key likho:</p>
+  <p>Enter admin key:</p>
   <input id="key" type="password" placeholder="Admin key">
-  <button onclick="enter()">Kholo</button>
+  <button onclick="enter()">Open Panel</button>
   <p class="small" id="err" style="color:#e74c3c"></p>
 </div>
 <div id="panel" style="display:none">
-  <div class="row"><button onclick="load()">🔄 Refresh</button><button class="grey" onclick="sessionStorage.removeItem('ak');location.reload()">Logout</button></div>
-  <h2>Overview</h2><div class="cards" id="stats"></div>
-  <h2>Login kis kis se hue</h2><div class="cards" id="logins"></div>
-  <h2>Pending Deposit / Withdraw</h2><div id="pending"></div>
-  <h2>Saray Users</h2>
-  <input id="q" placeholder="Naam, ID, email ya number likho" oninput="drawUsers()">
-  <div style="overflow:auto"><table id="users"></table></div>
-  <h2>🎲 Betting History</h2><div id="bets"></div>
-  <h2>Deposit / Withdraw History</h2><div id="history"></div>
+  <div class="row"><button onclick="load()">🔄 Refresh</button><button class="grey" onclick="sessionStorage.removeItem('ak');location.reload()">Logout</button><span class="small" id="updated"></span></div>
+  <div class="tabs" id="tabs">
+    <button data-s="overview" class="on" onclick="tab('overview')">Overview</button>
+    <button data-s="wallet" onclick="tab('wallet')">Wallet Requests<span class="badge" id="bWallet" style="display:none"></span></button>
+    <button data-s="reports" onclick="tab('reports')">📣 Reports<span class="badge" id="bReports" style="display:none"></span></button>
+    <button data-s="users" onclick="tab('users')">Users</button>
+    <button data-s="bets" onclick="tab('bets')">Betting</button>
+    <button data-s="history" onclick="tab('history')">History</button>
+  </div>
+
+  <div class="sec on" id="s-overview">
+    <h2>Overview</h2><div class="cards" id="stats"></div>
+    <h2>Sign-in Methods</h2><div class="cards" id="logins"></div>
+  </div>
+
+  <div class="sec" id="s-wallet">
+    <h2>Pending Deposit / Withdraw Requests</h2><div id="pending"></div>
+  </div>
+
+  <div class="sec" id="s-reports">
+    <h2>📣 User Reports</h2><div id="reports"></div>
+  </div>
+
+  <div class="sec" id="s-users">
+    <h2>All Users</h2>
+    <input id="q" placeholder="Search name, ID, email or number" oninput="drawUsers()">
+    <div style="overflow:auto"><table id="users"></table></div>
+  </div>
+
+  <div class="sec" id="s-bets">
+    <h2>🎲 Betting History</h2><div id="bets"></div>
+  </div>
+
+  <div class="sec" id="s-history">
+    <h2>Deposit / Withdraw History</h2><div id="history"></div>
+  </div>
 </div>
 <script>
 let KEY = sessionStorage.getItem('ak') || '', USERS = [];
@@ -54,71 +92,101 @@ async function api(path, opt={}) {
 async function enter() {
   KEY = document.getElementById('key').value.trim();
   try { await api('/api/admin/stats'); sessionStorage.setItem('ak', KEY); show(); }
-  catch(e) { document.getElementById('err').textContent = 'Key ghalat hai.'; }
+  catch(e) { document.getElementById('err').textContent = 'Wrong admin key.'; }
 }
 function show(){ document.getElementById('login').style.display='none'; document.getElementById('panel').style.display='block'; load(); }
+function tab(name) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === name));
+  document.querySelectorAll('.sec').forEach(s => s.classList.toggle('on', s.id === 's-' + name));
+}
 const cards = (id, arr) => document.getElementById(id).innerHTML =
   arr.map(x => `<div class="card"><b>${esc(x[1])}</b><span>${esc(x[0])}</span></div>`).join('');
+const badge = (id, n) => { const el = document.getElementById(id); el.textContent = n; el.style.display = n ? 'inline-block' : 'none'; };
+
 async function load() {
-  const [s, u, w] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/wallet')]);
+  const [s, u, w, b, rep] = await Promise.all([
+    api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/wallet'),
+    api('/api/admin/bets').catch(() => ({ list: [] })),
+    api('/api/admin/reports').catch(() => ({ list: [] }))
+  ]);
   USERS = u.list;
+  document.getElementById('updated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+  badge('bWallet', w.list.length);
+  badge('bReports', rep.list.length);
+
   cards('stats', [
-    ['Abhi Online', s.online + ' / ' + s.max], ['Kul Users', s.users], ['Kul Games', s.totalGames],
-    ['Users ke wallet me kul', rs(s.coinsInCirculation)], ['House ke paas', rs(s.houseCoins)],
-    ['Pending requests', w.list.length], ['Server chale hue', s.uptimeMin + ' min']
+    ['Online Now', s.online + ' / ' + s.max], ['Total Users', s.users], ['Total Games', s.totalGames],
+    ['In User Wallets', rs(s.coinsInCirculation)], ['House Balance', rs(s.houseCoins)],
+    ['Pending Requests', w.list.length], ['New Reports', rep.list.length], ['Server Uptime', s.uptimeMin + ' min']
   ]);
   const by = v => USERS.filter(x => x.via === v).length;
   cards('logins', [
-    ['Google se', by('Google')], ['Facebook se', by('Facebook')], ['Mobile number se', by('Mobile')],
-    ['Email se', by('Email')], ['Guest', by('Guest')], ['Abhi online', USERS.filter(x=>x.online).length]
+    ['Google', by('Google')], ['Facebook', by('Facebook')], ['Mobile Number', by('Mobile')],
+    ['Email', by('Email')], ['Guest', by('Guest')], ['Online Now', USERS.filter(x=>x.online).length]
   ]);
+
   drawUsers();
+
   document.getElementById('pending').innerHTML = w.list.length ? w.list.map(x => `
     <div class="card" style="margin:10px 0">
-      <b>${x.type==='deposit'?'⬆️ Deposit':'⬇️ Withdraw'} ${rs(x.amount)}</b>
-      <div class="small">${esc(x.userName)} (${esc(x.userUid)}) · ${when(x.createdAt)}</div>
+      <div class="row"><span class="tag ${x.type==='deposit'?'dep':'wd'}">${x.type==='deposit'?'⬆️ Deposit':'⬇️ Withdraw'}</span><b style="font-size:20px">${rs(x.amount)}</b></div>
+      <div class="small" style="margin:6px 0">${esc(x.userName)} (${esc(x.userUid)}) · ${when(x.createdAt)}</div>
       ${x.type==='deposit'
-        ? `<div>Bank: ${esc(x.bank||'-')}<br>Transaction ID: <b>${esc(x.txid||'-')}</b><br>Bhejne wala: ${esc(x.sender||'-')} ${esc(x.senderPhone||'')}</div>
-           ${x.shot ? `<img class="shot" src="${x.shot}">` : '<div class="small">Screenshot nahi hai</div>'}`
-        : `<div>Method: ${esc(x.method||'-')}<br>Account: <b>${esc(x.account||'-')}</b></div>`}
-      <div class="row" style="margin-top:8px">
-        <button onclick="act('${x.id}','approve')">✅ Approve</button>
+        ? `<div>Sent to: <b>${esc(x.bank||'-')}</b><br>Transaction ID: <b>${esc(x.txid||'-')}</b><br>Sender: ${esc(x.sender||'-')} ${esc(x.senderPhone||'')}</div>
+           ${x.shot ? `<img class="shot" src="${esc(x.shot)}">` : '<div class="small">No screenshot</div>'}`
+        : `<div>Method: <b>${esc(x.method||'-')}</b><br>Account: <b>${esc(x.account||'-')}</b></div>`}
+      <div class="row" style="margin-top:10px">
+        <button class="green" onclick="act('${x.id}','approve')">✅ Approve</button>
         <button class="red" onclick="act('${x.id}','reject')">❌ Reject</button>
       </div>
-    </div>`).join('') : '<p class="small">Koi pending request nahi hai.</p>';
-    const b = await api('/api/admin/bets').catch(() => ({ list: [] }));
+    </div>`).join('') : '<div class="empty">No pending requests.</div>';
+
+  document.getElementById('reports').innerHTML = rep.list.length ? rep.list.map(x => `
+    <div class="card" style="margin:10px 0">
+      <div class="row"><span class="tag rep">${esc(x.cat || 'Other')}</span><b>${esc(x.name)}</b><span class="small">${esc(x.uid)} · ${when(x.createdAt)}</span></div>
+      <div class="reptext">${esc(x.text)}</div>
+      <button class="green" onclick="reportDone('${x.id}')">✔ Mark Done</button>
+    </div>`).join('') : '<div class="empty">No reports yet. User reports will appear here.</div>';
+
   document.getElementById('bets').innerHTML = b.list.length ? `<div style="overflow:auto"><table>
-    <tr><th>Waqt</th><th>Game</th><th>Fee</th><th>Prize</th><th>Players</th></tr>
+    <tr><th>Time</th><th>Game</th><th>Fee</th><th>Prize</th><th>Players</th></tr>
     ${b.list.map(x => `<tr><td>${when(x.t)}</td>
       <td>${esc(x.mode)}${x.teams ? ' Teams' : ''}<br><span class="small">${x.players} players</span></td>
       <td>${rs(x.fee)}</td><td>${rs(x.prize)}</td>
       <td>${(x.list || []).map(p => `${p.won ? '🏆' : '❌'} ${esc(p.name)} <span class="small">${esc(p.uid)}</span>${p.got ? ' +' + rs(p.got) : ''}`).join('<br>')}</td></tr>`).join('')}</table></div>`
-    : '<p class="small">Abhi koi betting game nahi hua. Naya game khatam hote hi yahan aa jayega.</p>';
-    document.getElementById('history').innerHTML = w.history.length ? `<div style="overflow:auto"><table>
-    <tr><th>Waqt</th><th>User</th><th>Type</th><th>Rakam</th><th>Proof / Detail</th><th>Status</th></tr>
+    : '<div class="empty">No betting games yet.</div>';
+
+  document.getElementById('history').innerHTML = w.history.length ? `<div style="overflow:auto"><table>
+    <tr><th>Time</th><th>User</th><th>Type</th><th>Amount</th><th>Proof / Detail</th><th>Status</th></tr>
     ${w.history.map(x => `<tr><td>${when(x.decidedAt||x.createdAt)}</td>
       <td>${esc(x.userName)}<br><span class="small">${esc(x.userUid)}</span></td>
       <td>${esc(x.type)}</td><td>${rs(x.amount)}</td>
       <td>${esc(x.txid || x.account || '')}<br><span class="small">${esc(x.bank || x.method || '')} ${esc(x.sender||'')} ${esc(x.senderPhone||'')}</span></td>
-      <td>${esc(x.status)}</td></tr>`).join('')}</table></div>` : '<p class="small">History khaali hai.</p>';
+      <td>${esc(x.status)}</td></tr>`).join('')}</table></div>` : '<div class="empty">History is empty.</div>';
 }
+
 function drawUsers() {
   const q = (document.getElementById('q').value || '').toLowerCase();
   const list = USERS.filter(u => !q || [u.name,u.uid,u.email,u.phone,u.via].join(' ').toLowerCase().includes(q));
   document.getElementById('users').innerHTML =
-    `<tr><th>User</th><th>Login kis se</th><th>Level</th><th>Wallet me</th><th>Deposit kul</th><th>Withdraw kul</th><th>Games</th><th>Jeet</th><th>Last online</th></tr>` +
+    `<tr><th>User</th><th>Sign-in</th><th>Level</th><th>Wallet</th><th>Total Deposit</th><th>Total Withdraw</th><th>Games</th><th>Wins</th><th>Last Online</th></tr>` +
     list.map(u => `<tr>
       <td><b>${esc(u.name)}</b><br><span class="small">${esc(u.uid)}</span><br>
-      <span class="${u.online?'on':'off'}">${u.online?'● Abhi online hai':'○ Offline'}</span>
+      <span class="${u.online?'on':'off'}">${u.online?'● Online now':'○ Offline'}</span>
       ${u.blocked?'<br><span style="color:#e74c3c">Blocked</span>':''}</td>
       <td><b>${esc(u.via)}</b><br><span class="small">${esc(u.email||u.phone||'')}</span>
-      <br><span class="small">Account bana: ${when(u.created)}</span></td>
+      <br><span class="small">Joined: ${when(u.created)}</span></td>
       <td>${u.level}</td><td><b>${rs(u.coins)}</b></td><td>${rs(u.dep)}</td><td>${rs(u.wd)}</td>
       <td>${u.games}</td><td>${u.wins}</td><td>${when(u.last)}</td></tr>`).join('');
 }
 async function act(id, action) {
-  if (!confirm(action === 'approve' ? 'Approve kar dun? Paisay balance me chale jayenge.' : 'Reject kar dun?')) return;
+  if (!confirm(action === 'approve' ? 'Approve this request?' : 'Reject this request?')) return;
   try { await api('/api/admin/wallet-action', {method:'POST', body: JSON.stringify({id, action})}); load(); }
+  catch(e) { alert(e.message); }
+}
+async function reportDone(id) {
+  if (!confirm('Mark this report as done and remove it?')) return;
+  try { await api('/api/admin/report-done', {method:'POST', body: JSON.stringify({id})}); load(); }
   catch(e) { alert(e.message); }
 }
 if (KEY) show();

@@ -222,6 +222,17 @@ async function api(req, res, url) {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
     return J(res, 200, { list: walletReqs.filter(x => x.status === 'pending').reverse(), history: store.history.slice(-200).reverse() });
   }
+  if (m === 'GET' && p === '/api/admin/reports') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
+    return J(res, 200, { list: (store.reports || []).slice().reverse() });
+  }
+  if (m === 'POST' && p === '/api/admin/report-done') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
+    const d = await readBody(req);
+    store.reports = (store.reports || []).filter(x => x.id !== d.id);
+    store.touch(); store.flush();
+    return J(res, 200, { ok: true });
+  }
   if (m === 'GET' && p === '/api/admin/users') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
     const tot = {};
@@ -280,6 +291,17 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && p === '/api/wallet/history') {
     return J(res, 200, { list: [...store.history, ...walletReqs].filter(x => x.userId === me.id).slice(-20).reverse().map(x => ({ type: x.type, amount: x.amount, status: x.status, createdAt: x.createdAt })) });
+  }
+  if (m === 'POST' && p === '/api/report') {
+    if (limited('rep' + me.id, 5, 3600e3)) return J(res, 429, { error: 'Too many reports. Please try again later.' });
+    const d = await readBody(req);
+    const text = clean(d.text, 1000);
+    if (!text || text.length < 5) return J(res, 400, { error: 'Please write your problem clearly' });
+    store.reports ||= [];
+    store.reports.push({ id: crypto.randomBytes(8).toString('hex'), uid: me.uid, name: me.name, cat: clean(d.cat, 30) || 'Other', text, status: 'new', createdAt: Date.now() });
+    if (store.reports.length > 500) store.reports.shift();
+    store.touch(); store.flush();
+    return J(res, 200, { ok: true });
   }
   if (m === 'GET' && p === '/api/me') return J(res, 200, { me: publicSelf(me) });
   if (m === 'POST' && p === '/api/logout') { store.dropSession((req.headers.authorization || '').slice(7)); return J(res, 200, { ok: true }); }

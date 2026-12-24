@@ -71,11 +71,29 @@ function linkBox(done) {
   }, btn);
   return h('div', { class: 'upg' }, h('b', {}, '🔐 Sign-in details'), have.map(([k, v]) => h('small', {}, `${k}: ${v}`)), (!m.email || !m.phone) && h('small', {}, 'Link another contact so you can always recover your account.'), (!m.email || !m.phone) && id, code, err, (!m.email || !m.phone) && btn);
 }
+function openReport() {
+  const cat = h('select', { class: 'fld' },
+    h('option', { value: 'Deposit' }, 'Deposit Issue'),
+    h('option', { value: 'Withdraw' }, 'Withdraw Issue'),
+    h('option', { value: 'Game' }, 'Game Issue'),
+    h('option', { value: 'Player' }, 'Report a Player'),
+    h('option', { value: 'Other' }, 'Other'));
+  const text = h('textarea', { class: 'fld', rows: 5, maxlength: 1000, placeholder: 'Write your problem here...' });
+  const mod = modal(h('div', { class: 'settings' },
+    h('div', { class: 'hint' }, 'Write any problem or complaint here and send it. The admin will receive it.'),
+    cat, text,
+    h('button', { class: 'btn gold', onclick: e => safe(async () => {
+      if (text.value.trim().length < 5) return toast('Please write your problem clearly', 'err');
+      await net.api('/api/report', { method: 'POST', body: { cat: cat.value, text: text.value.trim() } });
+      toast('Report sent ✓ Thank you', 'ok'); mod.close(true);
+    }, e.currentTarget) }, 'Send Report')), { title: '📣 Report a Problem', cls: 'small' });
+}
 export function openSettings() {
   const row = (label, on, fn) => { const b = h('button', { class: 'switch' + (on ? ' on' : ''), onclick: () => { const v = !b.classList.contains('on'); b.classList.toggle('on', v); fn(v); sound.click(); } }, h('i')); return h('div', { class: 'setrow' }, h('span', {}, label), b); };
   const vol = h('input', { type: 'range', min: 0, max: 100, value: Math.round(sound.vol * 100), oninput: e => sound.setVol(e.target.value / 100) });
   modal(h('div', { class: 'settings' }, row('Music', sound.music, v => sound.toggleMusic(v)), row('Sound effects', sound.sfx, v => { sound.toggleSfx(v); }), row('Vibration', sound.vib, v => { sound.vib = v; sound.save(); }), h('div', { class: 'setrow' }, h('span', {}, 'Volume'), vol),
     h('button', { class: 'btn blue', onclick: () => { sound.pop(); sound.six(); } }, 'Test sound'),
+    h('button', { class: 'btn gold', onclick: () => openReport() }, '📣 Report a Problem'),
     h('button', { class: 'btn red', onclick: async () => { if (await confirmBox('Log out of your account?', 'Logout', 'Cancel', true)) { try { await net.api('/api/logout', { method: 'POST' }); } catch {} net.emit('logout'); } } }, 'Logout'), h('div', { class: 'hint c' }, 'Pomi Ludo · Rs. Balance - Deposit / Withdraw from Wallet')), { title: 'Settings', cls: 'small' });
 }
 
