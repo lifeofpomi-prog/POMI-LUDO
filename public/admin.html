@@ -1,42 +1,127 @@
-<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin</title>
-<style>body{background:#111;color:#fff;font-family:sans-serif;padding:16px}input,button{padding:12px;border-radius:10px;border:1px solid #333;background:#222;color:#fff;width:100%;margin:6px 0}button{background:#f1c40f;color:#000;font-weight:bold}.card{background:#1e1e1e;border:1px solid #333;border-radius:12px;padding:12px;margin:10px 0}.ok{background:#2ecc71;color:#000}.no{background:#e74c3c;color:#fff}</style></head>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pomi Ludo Admin</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f1226;color:#fff;margin:0;padding:14px}
+h1{font-size:22px} h2{font-size:17px;margin:24px 0 8px}
+input,button{padding:10px;border-radius:8px;border:0;font-size:15px}
+input{background:#fff;color:#111;width:100%;box-sizing:border-box;margin:6px 0}
+button{background:#f5b301;color:#111;font-weight:bold;cursor:pointer}
+button.red{background:#e74c3c;color:#fff} button.grey{background:#444;color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.card{background:rgba(255,255,255,.07);border-radius:12px;padding:12px}
+.card b{font-size:21px;display:block} .card span{opacity:.7;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.12);text-align:left;vertical-align:top}
+.on{color:#2ecc71;font-weight:bold} .off{opacity:.55}
+img.shot{max-width:240px;width:100%;border-radius:10px;display:block;margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap} .small{font-size:12px;opacity:.75}
+</style>
+</head>
 <body>
-<h2>Admin Panel</h2>
+<h1>👑 Pomi Ludo Admin</h1>
 <div id="login">
-<input id="code" type="password" placeholder="Enter Secret Code">
-<button onclick="login()">Open</button>
-<p id="err" style="color:#e74c3c"></p>
+  <p>Admin key likho:</p>
+  <input id="key" type="password" placeholder="Admin key">
+  <button onclick="enter()">Kholo</button>
+  <p class="small" id="err" style="color:#e74c3c"></p>
 </div>
-<div id="main" style="display:none">
-<button onclick="load()">Refresh Requests</button>
-<div id="list">Loading...</div>
+<div id="panel" style="display:none">
+  <div class="row"><button onclick="load()">🔄 Refresh</button><button class="grey" onclick="sessionStorage.removeItem('ak');location.reload()">Logout</button></div>
+  <h2>Overview</h2><div class="cards" id="stats"></div>
+  <h2>Login kis kis se hue</h2><div class="cards" id="logins"></div>
+  <h2>Pending Deposit / Withdraw</h2><div id="pending"></div>
+  <h2>Saray Users</h2>
+  <input id="q" placeholder="Naam, ID, email ya number likho" oninput="drawUsers()">
+  <div style="overflow:auto"><table id="users"></table></div>
+  <h2>🎲 Betting History</h2><div id="bets"></div>
+  <h2>Deposit / Withdraw History</h2><div id="history"></div>
 </div>
 <script>
-const SECRET = "pomipomigame1";
-let KEY = "";
-function login(){
-  const v = document.getElementById('code').value.trim();
-  if(v !== SECRET){ document.getElementById('err').textContent = "Wrong code"; return; }
-  KEY = v;
-  document.getElementById('login').style.display = "none";
-  document.getElementById('main').style.display = "block";
-  load();
+let KEY = sessionStorage.getItem('ak') || '', USERS = [];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rs = n => 'Rs. ' + Number(n||0).toLocaleString('en-US');
+const when = t => t ? new Date(t).toLocaleString() : '-';
+async function api(path, opt={}) {
+  const r = await fetch(path, {...opt, headers:{'Content-Type':'application/json','x-admin-key':KEY}});
+  const j = await r.json().catch(()=>({}));
+  if (!r.ok) throw new Error(j.error || 'Error');
+  return j;
 }
-async function load(){
-  const r = await fetch('/api/admin/wallet', { headers: { 'x-admin-key': KEY } });
-  const j = await r.json();
-  const list = document.getElementById('list');
-  if(!j.list || !j.list.length){ list.innerHTML = "<p>No pending requests</p>"; return; }
-  list.innerHTML = "";
-  for(const x of j.list){
-    const d = document.createElement('div'); d.className = "card";
-    d.innerHTML = "<b>" + x.userName + " (" + x.userUid + ")</b><br>" + (x.type === 'deposit' ? "⬆️ Deposit " : "⬇️ Withdraw ") + x.amount + " PKR<br>" + (x.type === 'deposit' ? "TxID: " + x.txid + "<br>Sender: " + x.sender : "Method: " + x.method + "<br>Account: " + x.account) + "<br><small>" + new Date(x.createdAt).toLocaleString() + "</small><br><br>";
-    const a = document.createElement('button'); a.className = "ok"; a.textContent = "Approve";
-    a.onclick = async () => { await fetch('/api/admin/wallet-action', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: JSON.stringify({ id: x.id, action: 'approve' }) }); load(); };
-    const rj = document.createElement('button'); rj.className = "no"; rj.textContent = "Reject";
-    rj.onclick = async () => { await fetch('/api/admin/wallet-action', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': KEY }, body: JSON.stringify({ id: x.id, action: 'reject' }) }); load(); };
-    d.append(a, rj); list.append(d);
-  }
+async function enter() {
+  KEY = document.getElementById('key').value.trim();
+  try { await api('/api/admin/stats'); sessionStorage.setItem('ak', KEY); show(); }
+  catch(e) { document.getElementById('err').textContent = 'Key ghalat hai.'; }
 }
-</script></body></html>
+function show(){ document.getElementById('login').style.display='none'; document.getElementById('panel').style.display='block'; load(); }
+const cards = (id, arr) => document.getElementById(id).innerHTML =
+  arr.map(x => `<div class="card"><b>${esc(x[1])}</b><span>${esc(x[0])}</span></div>`).join('');
+async function load() {
+  const [s, u, w] = await Promise.all([api('/api/admin/stats'), api('/api/admin/users'), api('/api/admin/wallet')]);
+  USERS = u.list;
+  cards('stats', [
+    ['Abhi Online', s.online + ' / ' + s.max], ['Kul Users', s.users], ['Kul Games', s.totalGames],
+    ['Users ke wallet me kul', rs(s.coinsInCirculation)], ['House ke paas', rs(s.houseCoins)],
+    ['Pending requests', w.list.length], ['Server chale hue', s.uptimeMin + ' min']
+  ]);
+  const by = v => USERS.filter(x => x.via === v).length;
+  cards('logins', [
+    ['Google se', by('Google')], ['Facebook se', by('Facebook')], ['Mobile number se', by('Mobile')],
+    ['Email se', by('Email')], ['Guest', by('Guest')], ['Abhi online', USERS.filter(x=>x.online).length]
+  ]);
+  drawUsers();
+  document.getElementById('pending').innerHTML = w.list.length ? w.list.map(x => `
+    <div class="card" style="margin:10px 0">
+      <b>${x.type==='deposit'?'⬆️ Deposit':'⬇️ Withdraw'} ${rs(x.amount)}</b>
+      <div class="small">${esc(x.userName)} (${esc(x.userUid)}) · ${when(x.createdAt)}</div>
+      ${x.type==='deposit'
+        ? `<div>Bank: ${esc(x.bank||'-')}<br>Transaction ID: <b>${esc(x.txid||'-')}</b><br>Bhejne wala: ${esc(x.sender||'-')} ${esc(x.senderPhone||'')}</div>
+           ${x.shot ? `<img class="shot" src="${x.shot}">` : '<div class="small">Screenshot nahi hai</div>'}`
+        : `<div>Method: ${esc(x.method||'-')}<br>Account: <b>${esc(x.account||'-')}</b></div>`}
+      <div class="row" style="margin-top:8px">
+        <button onclick="act('${x.id}','approve')">✅ Approve</button>
+        <button class="red" onclick="act('${x.id}','reject')">❌ Reject</button>
+      </div>
+    </div>`).join('') : '<p class="small">Koi pending request nahi hai.</p>';
+    const b = await api('/api/admin/bets').catch(() => ({ list: [] }));
+  document.getElementById('bets').innerHTML = b.list.length ? `<div style="overflow:auto"><table>
+    <tr><th>Waqt</th><th>Game</th><th>Fee</th><th>Prize</th><th>Players</th></tr>
+    ${b.list.map(x => `<tr><td>${when(x.t)}</td>
+      <td>${esc(x.mode)}${x.teams ? ' Teams' : ''}<br><span class="small">${x.players} players</span></td>
+      <td>${rs(x.fee)}</td><td>${rs(x.prize)}</td>
+      <td>${(x.list || []).map(p => `${p.won ? '🏆' : '❌'} ${esc(p.name)} <span class="small">${esc(p.uid)}</span>${p.got ? ' +' + rs(p.got) : ''}`).join('<br>')}</td></tr>`).join('')}</table></div>`
+    : '<p class="small">Abhi koi betting game nahi hua. Naya game khatam hote hi yahan aa jayega.</p>';
+    document.getElementById('history').innerHTML = w.history.length ? `<div style="overflow:auto"><table>
+    <tr><th>Waqt</th><th>User</th><th>Type</th><th>Rakam</th><th>Proof / Detail</th><th>Status</th></tr>
+    ${w.history.map(x => `<tr><td>${when(x.decidedAt||x.createdAt)}</td>
+      <td>${esc(x.userName)}<br><span class="small">${esc(x.userUid)}</span></td>
+      <td>${esc(x.type)}</td><td>${rs(x.amount)}</td>
+      <td>${esc(x.txid || x.account || '')}<br><span class="small">${esc(x.bank || x.method || '')} ${esc(x.sender||'')} ${esc(x.senderPhone||'')}</span></td>
+      <td>${esc(x.status)}</td></tr>`).join('')}</table></div>` : '<p class="small">History khaali hai.</p>';
+}
+function drawUsers() {
+  const q = (document.getElementById('q').value || '').toLowerCase();
+  const list = USERS.filter(u => !q || [u.name,u.uid,u.email,u.phone,u.via].join(' ').toLowerCase().includes(q));
+  document.getElementById('users').innerHTML =
+    `<tr><th>User</th><th>Login kis se</th><th>Level</th><th>Wallet me</th><th>Deposit kul</th><th>Withdraw kul</th><th>Games</th><th>Jeet</th><th>Last online</th></tr>` +
+    list.map(u => `<tr>
+      <td><b>${esc(u.name)}</b><br><span class="small">${esc(u.uid)}</span><br>
+      <span class="${u.online?'on':'off'}">${u.online?'● Abhi online hai':'○ Offline'}</span>
+      ${u.blocked?'<br><span style="color:#e74c3c">Blocked</span>':''}</td>
+      <td><b>${esc(u.via)}</b><br><span class="small">${esc(u.email||u.phone||'')}</span>
+      <br><span class="small">Account bana: ${when(u.created)}</span></td>
+      <td>${u.level}</td><td><b>${rs(u.coins)}</b></td><td>${rs(u.dep)}</td><td>${rs(u.wd)}</td>
+      <td>${u.games}</td><td>${u.wins}</td><td>${when(u.last)}</td></tr>`).join('');
+}
+async function act(id, action) {
+  if (!confirm(action === 'approve' ? 'Approve kar dun? Paisay balance me chale jayenge.' : 'Reject kar dun?')) return;
+  try { await api('/api/admin/wallet-action', {method:'POST', body: JSON.stringify({id, action})}); load(); }
+  catch(e) { alert(e.message); }
+}
+if (KEY) show();
+</script>
+</body>
+</html>

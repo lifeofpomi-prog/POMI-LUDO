@@ -29,7 +29,7 @@ const otps = new OtpBox();
 
 const store = new Store(env.DATA_DIR || path.join(ROOT, 'data'));
 const conns = new Map();
-const walletReqs = [];
+let walletReqs = [];
 const notes = [];
 const hub = {
   send(uid, msg) { conns.get(uid)?.send(msg); },
@@ -59,7 +59,7 @@ function publicSelf(u) {
   };
 }
 const J = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(CORS && { 'Access-Control-Allow-Origin': CORS, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS' }) }); res.end(b); };
-const readBody = req => new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > 20000) { no(new Error('big')); req.destroy(); } else ch.push(c); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString()) : {}); } catch { ok({}); } }); req.on('error', no); });
+const readBody = (req, max = 20000) => new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > max) { no(new Error('big')); req.destroy(); } else ch.push(c); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString()) : {}); } catch { ok({}); } }); req.on('error', no); });
 const ipOf = req => (env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
 const buckets = new Map();
 function limited(key, max, windowMs) {
@@ -214,9 +214,25 @@ async function api(req, res, url) {
     const us = [...store.users.values()];
     return J(res, 200, { users: us.length, houseCoins: store.stats.house || 0, online: online(), max: MAX_ONLINE, ...games.stats(), totalGames: store.stats.games, coinsInCirculation: us.reduce((a, x) => a + x.coins, 0), uptimeMin: Math.round(process.uptime() / 60), memMB: Math.round(process.memoryUsage().rss / 1048576) });
   }
+  if (m === 'GET' && p === '/api/admin/bets') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
+    return J(res, 200, { list: (store.bets || []).slice(-200).reverse() });
+  }
   if (m === 'GET' && p === '/api/admin/wallet') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
-    return J(res, 200, { list: walletReqs.filter(x => x.status === 'pending').reverse() });
+    return J(res, 200, { list: walletReqs.filter(x => x.status === 'pending').reverse(), history: store.history.slice(-200).reverse() });
+  }
+  if (m === 'GET' && p === '/api/admin/users') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
+    const tot = {};
+    for (const h of store.history) { if (h.status !== 'approved') continue; const t = tot[h.userId] ||= { dep: 0, wd: 0 }; if (h.type === 'deposit') t.dep += h.amount; else t.wd += h.amount; }
+    const list = [...store.users.values()].map(u => ({
+      uid: u.uid, name: u.name, coins: u.coins, level: levelOf(u.xp), online: conns.has(u.id), last: u.last, created: u.created,
+      via: u.google ? 'Google' : u.fb ? 'Facebook' : u.phone ? 'Mobile' : u.email ? 'Email' : 'Guest',
+      email: u.email || '', phone: u.phone || '', blocked: !!u.blocked,
+      dep: tot[u.id]?.dep || 0, wd: tot[u.id]?.wd || 0, games: u.stats?.games || 0, wins: u.stats?.wins || 0,
+    })).sort((a, b) => (b.online - a.online) || (b.last - a.last));
+    return J(res, 200, { list, total: list.length, google: list.filter(x => x.via === 'Google').length, online: online() });
   }
   if (m === 'POST' && p === '/api/admin/wallet-action') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
@@ -230,7 +246,10 @@ async function api(req, res, url) {
       if (rq.type === 'withdraw') { u.coins += rq.amount; }
       rq.status = 'rejected';
     }
-    store.touch(); hub.userChanged(u);
+    const { shot, ...rec } = rq;
+    store.history.push({ ...rec, decidedAt: Date.now() });
+    walletReqs.splice(walletReqs.indexOf(rq), 1);
+    store.touch(); store.flush(); hub.userChanged(u);
     return J(res, 200, { ok: true });
   }
 
@@ -238,12 +257,14 @@ async function api(req, res, url) {
   const me = authUser(req); if (!me) return J(res, 401, { error: 'Please log in.' });
   // ---- Wallet - Deposit / Withdraw ----
   if (m === 'POST' && p === '/api/wallet/deposit-request') {
-    const d = await readBody(req);
+    const d = await readBody(req, 900000);
     const amount = Number(d.amount || 0);
     if (!amount || amount < 50) return J(res, 400, { error: 'Minimum deposit is 50' });
     if (!d.txid) return J(res, 400, { error: 'Please enter Transaction ID' });
-    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'deposit', amount, txid: String(d.txid), sender: String(d.sender || ''), status: 'pending', createdAt: Date.now() });
-    store.touch();
+    const txid = String(d.txid).trim().toUpperCase();
+    if (walletReqs.some(x => String(x.txid || '').toUpperCase() === txid) || store.history.some(x => String(x.txid || '').toUpperCase() === txid)) return J(res, 400, { error: 'This Transaction ID has already been used.' });
+    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'deposit', amount, txid, sender: clean(d.sender, 40), senderPhone: clean(d.senderPhone, 20), bank: clean(d.bank || d.method, 30), shot: typeof d.shot === 'string' && d.shot.startsWith('data:[STRIPPED]') && d.shot.length < 800000 ? d.shot : '', status: 'pending', createdAt: Date.now() });
+    store.touch(); store.flush();
     return J(res, 200, { ok: true });
   }
   if (m === 'POST' && p === '/api/wallet/withdraw-request') {
@@ -254,11 +275,11 @@ async function api(req, res, url) {
     if (!d.account) return J(res, 400, { error: 'Please enter account number' });
     me.coins -= amount;
     walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'withdraw', amount, method: String(d.method || ''), account: String(d.account || ''), status: 'pending', createdAt: Date.now() });
-    store.touch(); hub.userChanged(me);
+    store.touch(); store.flush(); hub.userChanged(me);
     return J(res, 200, { ok: true });
   }
   if (m === 'GET' && p === '/api/wallet/history') {
-    return J(res, 200, { list: walletReqs.filter(x => x.userId === me.id).slice(-20).reverse().map(x => ({ type: x.type, amount: x.amount, status: x.status, createdAt: x.createdAt })) });
+    return J(res, 200, { list: [...store.history, ...walletReqs].filter(x => x.userId === me.id).slice(-20).reverse().map(x => ({ type: x.type, amount: x.amount, status: x.status, createdAt: x.createdAt })) });
   }
   if (m === 'GET' && p === '/api/me') return J(res, 200, { me: publicSelf(me) });
   if (m === 'POST' && p === '/api/logout') { store.dropSession((req.headers.authorization || '').slice(7)); return J(res, 200, { ok: true }); }
@@ -458,4 +479,5 @@ attachWs(server, '/ws', (req, url) => { const u = store.userByToken(url.searchPa
 function shutdown() { store.flush(); process.exit(0); }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 await store.loadRemote();
+walletReqs = store.wallet;
 server.listen(PORT, () => console.log(`\n  🎲 Pomi Ludo server running at: http://localhost:${PORT}\n     Max online players: ${MAX_ONLINE} | Data: ${store.file}\n`));

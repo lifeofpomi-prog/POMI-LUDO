@@ -12,14 +12,14 @@ export const xpForLevel = l => 40 * (l - 1) * (l - 1);
 export class Store {
   constructor(dir) {
     this.dir = dir; this.file = path.join(dir, 'pomi.json'); fs.mkdirSync(dir, { recursive: true });
-    this.users = new Map(); this.sessions = new Map(); this.dms = {}; this.lobby = []; this.stats = { games: 0, house: 0, since: Date.now() };
+    this.users = new Map(); this.sessions = new Map();     this.dms = {}; this.lobby = []; this.wallet = []; this.history = []; this.bets = []; this.stats = { games: 0, house: 0, since: Date.now() }; this.wallet = []; this.history = []; this.stats = { games: 0, house: 0, since: Date.now() };
     this.byUid = new Map(); this.byPhone = new Map(); this.byEmail = new Map(); this.byGoogle = new Map(); this.byFb = new Map();
     this.dirty = false;
     try {
       const j = JSON.parse(fs.readFileSync(this.file, 'utf8'));
       for (const u of j.users || []) this._index(u);
       for (const s of j.sessions || []) if (s.exp > Date.now() && this.users.has(s.uid)) this.sessions.set(s.t, s);
-      this.dms = j.dms || {}; this.lobby = j.lobby || []; this.stats = { ...this.stats, ...(j.stats || {}) };
+     this.dms = j.dms || {}; this.lobby = j.lobby || []; this.wallet = j.wallet || []; this.history = j.history || []; this.bets = j.bets || []; this.stats = { ...this.stats, ...(j.stats || {}) };
     } catch {}
     this.remote = process.env.SUPABASE_SERVICE_KEY ? { url: (process.env.SUPABASE_URL || 'https://eozouzfjucdjqgsdiopb.supabase.co') + '/rest/v1/pomi_state', key: process.env.SUPABASE_SERVICE_KEY } : null;
     if (this.remote) { const k = this.remote.key; this.remote.headers = k.startsWith('sb_') ? { apikey: k } : { apikey: k, Authorization: 'Bearer ' + k }; } // new sb_secret_ keys are sent as apikey only; legacy JWT keys also as Bearer
@@ -32,7 +32,7 @@ export class Store {
       const r = await fetch(this.remote.url + '?id=eq.1&select=data', { headers: this.remote.headers }); const rows = await r.json(); const j = rows?.[0]?.data; if (!j) return;
       for (const u of j.users || []) this._index(u);
       for (const s of j.sessions || []) if (s.exp > Date.now() && this.users.has(s.uid)) this.sessions.set(s.t, s);
-      this.dms = j.dms || {}; this.lobby = j.lobby || []; this.stats = { ...this.stats, ...(j.stats || {}) }; console.log('  Loaded', this.users.size, 'users from Supabase');
+      this.dms = j.dms || {}; this.lobby = j.lobby || []; this.wallet = j.wallet || []; this.history = j.history || []; this.bets = j.bets || []; this.stats = { ...this.stats, ...(j.stats || {}) }; console.log('  Loaded', this.users.size, 'users from Supabase');
     } catch (e) { console.error('Supabase load failed:', e.message); }
   }
   _index(u) {
@@ -43,7 +43,7 @@ export class Store {
   touch() { this.dirty = true; }
   flush() {
     if (!this.dirty) return; this.dirty = false;
-    const j = JSON.stringify({ users: [...this.users.values()], sessions: [...this.sessions.values()], dms: this.dms, lobby: this.lobby.slice(-60), stats: this.stats });
+    const j = JSON.stringify({ users: [...this.users.values()], sessions: [...this.sessions.values()], dms: this.dms, lobby: this.lobby.slice(-60), wallet: this.wallet, history: this.history.slice(-2000),  bets: this.bets.slice(-2000), stats: this.stats });
     const tmp = this.file + '.tmp';
     if (this.remote) fetch(this.remote.url, { method: 'POST', headers: { ...this.remote.headers, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 1, data: JSON.parse(j), updated_at: new Date().toISOString() }) }).then(r => { if (!r.ok) { this.dirty = true; console.error('Supabase save failed', r.status); } }).catch(e => { this.dirty = true; console.error('Supabase save failed:', e.message); });
     try { fs.writeFileSync(tmp, j); fs.renameSync(tmp, this.file); } catch (e) { console.error('save failed', e.message); this.dirty = true; }
@@ -63,9 +63,9 @@ export class Store {
       friends: [], reqIn: [], reqOut: [], recent: [], skins: { board: 'classic', dice: 'classic', frame: 'none' }, ads: { day: '', n: 0 }, daily: { last: '', streak: 0 }, refillAt: 0,
       missions: { day: dayKey(), p: { play: 0, win: 0, cap: 0 }, claimed: {} }, blocked: false, fails: 0, lockUntil: 0, ...p,
     };
-    this._index(u); this.touch(); return u;
+    this._index(u); this.touch(); this.flush(); return u;
   }
-  newSession(uid) { const t = crypto.randomBytes(24).toString('hex'); this.sessions.set(t, { t, uid, exp: Date.now() + 365 * 864e5 }); this.touch(); return t; }
+  newSession(uid) { const t = crypto.randomBytes(24).toString('hex'); this.sessions.set(t, { t, uid, exp: Date.now() + 365 * 864e5 }); this.touch(); this.flush(); return t; }
   userByToken(t) { const s = this.sessions.get(t); if (!s) return null; if (s.exp < Date.now()) { this.sessions.delete(t); return null; } return this.users.get(s.uid) || null; }
   dropUserSessions(userId) { for (const [t, s] of this.sessions) if (s.uid === userId) this.sessions.delete(t); this.touch(); }
   dropSession(t) { this.sessions.delete(t); this.touch(); }

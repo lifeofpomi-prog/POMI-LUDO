@@ -238,6 +238,14 @@ export class Games {
     // Everything that was not paid out (commission, forfeited winnings, rounding) belongs to the game owner.
     if (room.fee > 0) this.store.stats.house = (this.store.stats.house || 0) + (pool - paidOut);
     over.rewards = rewards; over.prize = prize; over.fee = room.fee;
+        this.store.bets = this.store.bets || [];
+    this.store.bets.push({
+      t: Date.now(), mode: room.mode, players: room.players, teams: !!room.teams, fee: room.fee, prize,
+      list: Object.values(room.seats).filter(s => s.userId).map(s => ({
+        uid: s.uid, name: s.name, won: winners.includes(s.seat), got: rewards[s.seat]?.coins || 0,
+      })),
+    });
+    if (this.store.bets.length > 2000) this.store.bets.splice(0, this.store.bets.length - 2000);
     this.store.stats.games++; this.store.touch();
     this._broadcast(room, { type: 'g', events: ev, st: this.pubState(st), deadline: 0, now: Date.now() });
     setTimeout(() => { this.rooms.delete(room.id); }, 60000).unref();
