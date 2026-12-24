@@ -142,15 +142,14 @@ export function homeScreen() {
   const el = h('div', { class: 'screen home' },
     h('div', { class: 'topbar' }, avWrap,
       h('div', { class: 'cpill', onclick: () => openWallet() }, h('b', {}, 'Rs. '), coinsT, h('span', { class: 'plus', html: ico('plus') })),
-      h('div', { class: 'onl' }, h('i'), onlineT), h('div', { class: 'tsp' }), h('button', { class: 'rbtn', onclick: () => openEvents() }, icon('gift'), dotG), h('button', { class: 'rbtn', onclick: () => openSettings() }, icon('gear'))),
+      h('div', { class: 'onl' }, h('i'), onlineT), h('div', { class: 'tsp' }), h('button', { class: 'rbtn', onclick: () => openSettings() }, icon('gear'))),
     h('div', { class: 'strip' }, h('button', { class: 'scard', onclick: () => openProfile() }, h('div', { class: 'sic gold' }, icon('star')), h('div', { class: 'stx' }, h('small', {}, 'Level'), lvT, h('div', { class: 'xpb' }, xpbar), xpT)), h('button', { class: 'scard', onclick: () => openLeaderboard() }, h('div', { class: 'sic' }, icon('trophy')), h('div', { class: 'stx' }, h('small', {}, 'Weekly Rank'), rankT))),
     logoEl(), h('div', { class: 'tiles' },
       h('div', { class: 'trow' }, tile('t-yellow wide', artDice(), 'Play Online', () => play()), tile('t-green', artTeam(), 'Team 2v2', () => play({ teams: true }))),
       h('div', { class: 'trow3' }, tile('t-blue', artPhone(), 'Private Room', () => privateSheet(mode)), tile('t-purple', artTrophy(), 'vs Computer', () => localSheet(mode)), tile('t-red', artCrown(), 'VIP Room', () => vipSheet(mode)))),
     h('div', { class: 'xrow' }, h('button', { class: 'xbtn', onclick: () => { sound.click(); openFriends(); } }, icon('people'), h('span', {}, 'Friends')), h('button', { class: 'xbtn', onclick: () => { sound.click(); openShop('skins'); } }, icon('gift'), h('span', {}, 'Shop')), adBtn),
-    h('div', { class: 'modes' }, pills), desc,
-    h('div', { class: 'bnav' }, nav('gift', 'Events', () => openEvents(), dotG.cloneNode()), nav('swords', 'Battle', () => play(lastOpts), null), nav('chat', 'Chat', () => openChat(), dotC), nav('people', 'Social', () => openSocial(), dotS)));
-  el.querySelector('.bnav .nav:nth-child(2)').classList.add('center');
+    
+    h('div', { class: 'bnav' }, nav('gift', 'Events', () => openEvents(), dotG.cloneNode()), h('button', { class: 'nav', onclick: () => { sound.click(); openWallet(); } }, h('span', { class: 'nic' }, '👛'), h('span', {}, 'Wallet')), nav('chat', 'Chat', () => openChat(), dotC), nav('people', 'Social', () => openSocial(), dotS)));
   const upd = () => {
     const m = me(); if (!m) return; coinsT.textContent = fmtRs(m.balance || 0); lvT.textContent = m.level; xpbar.style.width = Math.min(100, ((m.xp - m.xpBase) / (m.xpNext - m.xpBase)) * 100) + '%';
     avWrap.replaceChildren(face({ ...m, frame: m.skins?.frame }, 46), h('span', { class: 'lvb' }, m.level)); xpT.textContent = m.level >= 100 ? 'MAX' : `${fmt(m.xp - m.xpBase)} / ${fmt(m.xpNext - m.xpBase)} XP`; adBtn.querySelector('.adl').textContent = adLabel(m); adBtn.disabled = m.ads.left <= 0;
