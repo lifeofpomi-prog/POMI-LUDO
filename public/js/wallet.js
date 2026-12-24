@@ -12,36 +12,42 @@ const ACCOUNTS = [
 const noteBox = (title, lines) => {
   const close = () => el.remove();
   const el = h('div', { style: 'position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:10000; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;' },
-    h('div', { style: 'background:#fff; color:#111; width:100%; max-width:420px; max-height:88%; overflow:auto; border-radius:16px; padding:18px; box-sizing:border-box; text-align:left;' },
-      h('div', { style: 'display:flex; justify-content:space-between; align-items:center;' },
-        h('b', { style: 'font-size:18px;' }, title),
-        h('button', { style: 'background:#eee; border:0; width:34px; height:34px; border-radius:50%; font-size:18px;', onclick: close }, '✕')),
-      lines.map(t => h('p', { style: 'font-size:15px; line-height:1.55; margin:10px 0;' }, t)),
+    h('div', { style: 'background:linear-gradient(180deg,#fff8e1,#ffffff); color:#111; width:100%; max-width:420px; max-height:88%; overflow:auto; border-radius:16px; padding:18px; box-sizing:border-box; text-align:right; direction:rtl; border:3px solid #f5b301; box-shadow:0 10px 30px rgba(0,0,0,0.5);' },
+      h('div', { style: 'display:flex; justify-content:space-between; align-items:center; background:#f5b301; margin:-18px -18px 12px; padding:12px 16px; border-radius:13px 13px 0 0;' },
+        h('b', { style: 'font-size:19px;' }, '📌 ' + title),
+        h('button', { style: 'background:rgba(255,255,255,0.85); border:0; width:34px; height:34px; border-radius:50%; font-size:18px;', onclick: close }, '✕')),
+      lines.map(t => h('p', { style: 'font-size:15px; line-height:1.7; margin:10px 0;' }, t)),
       h('button', { class: 'btn gold', style: 'width:100%; margin-top:10px; padding:14px; font-size:16px;', onclick: close }, 'OK, samajh gaya')));
   document.body.append(el);
 };
 
-const depositNote = () => noteBox('Paisay kaisay bhejne hain', [
-  '1. Pehle apna Easypaisa ya JazzCash app kholo.',
-  '2. Us me "Send Money" ya "Bank Transfer" wala button dabao. Direct mobile number par paisay mat bhejna.',
-  '3. Bank ki list me se wo bank chuno jis par paisay bhejne hain. Easypaisa ke liye Telenor Microfinance Bank, Upaisa ke liye U Microfinance Bank.',
-  '4. Yahan diye gaye IBAN number ko Copy button se copy karo aur wahan paste kar do. Haath se likhne se ghalti ho sakti hai.',
-  '5. Naam MUHAMMAD ABBAS aana chahiye. Naam mila kar phir paisay bhejo.',
-  '6. Nayapay par bhejna hai to Raast wala option chuno aur ye ID likho: pomi.1@nayapay',
-  '7. Paisay bhejne ke baad jo screen aaye, us ka screenshot lo. Screenshot me rakam, tareekh aur Transaction ID saaf nazar aana chahiye.',
-  '8. Phir wapas game me aao, rakam likho, Transaction ID likho, apna naam aur number likho, screenshot lagao aur Submit dabao.',
-  'Note: Ghalat number par bheje gaye paisay wapas nahi milenge, is liye naam lazmi milana.',
-]);
+const depositNote = () => {
+  if (localStorage.getItem('depNoteDone')) return;
+  noteBox('پیسے لگانے کا طریقہ', [
+    '۱۔ پہلے اپنی ایزی پیسہ یا جاز کیش ایپ کھولو۔',
+    '۲۔ اس میں "Send Money" یا "Bank Transfer" والا بٹن دباؤ۔ سیدھا موبائل نمبر پر پیسے مت بھیجنا۔',
+    '۳۔ بینک کی فہرست میں سے وہ بینک چنو جس پر پیسے بھیجنے ہیں۔ ایزی پیسہ کے لیے Telenor Microfinance Bank، یوپیسہ کے لیے U Microfinance Bank۔',
+    '۴۔ یہاں دیے گئے IBAN نمبر کو Copy بٹن سے کاپی کرو اور وہاں پیسٹ کر دو۔ ہاتھ سے لکھنے سے غلطی ہو سکتی ہے۔',
+    '۵۔ نام MUHAMMAD ABBAS آنا چاہیے۔ نام ملا کر پھر پیسے بھیجو۔',
+    '۶۔ نیا پے پر بھیجنا ہے تو راست والا آپشن چنو اور یہ آئی ڈی لکھو: pomi.1@nayapay',
+    '۷۔ پیسے بھیجنے کے بعد جو اسکرین آئے، اس کا اسکرین شاٹ لو۔ اسکرین شاٹ میں رقم، تاریخ اور Transaction ID صاف نظر آنا چاہیے۔',
+    '۸۔ پھر واپس گیم میں آؤ، رقم لکھو، Transaction ID لکھو، اپنا نام اور نمبر لکھو، اسکرین شاٹ لگاؤ اور Submit دباؤ۔',
+    'نوٹ: غلط نمبر پر بھیجے گئے پیسے واپس نہیں ملیں گے، اس لیے نام لازمی ملانا۔',
+  ]);
+};
 
-const withdrawNote = () => noteBox('Paisay kaisay nikalne hain', [
-  '1. Kam se kam 200 coins nikaal sakte ho.',
-  '2. Pehle wo account chuno jis par paisay chahiye: Easypaisa, JazzCash, Upaisa ya Nayapay.',
-  '3. Apna sahi wala number likho, jis par tumhara account bana hua hai.',
-  '4. Apna poora naam bhi likho, jo account par likha hai. Naam ghalat hua to paisay ruk sakte hain.',
-  '5. Rakam likh kar Submit dabao. Rakam tumhare balance se kat jayegi aur request admin ke paas chali jayegi.',
-  '6. Admin check kar ke paisay bhej dega. Thora waqt lag sakta hai, bar bar request mat bhejna.',
-  'Note: Ghalat number likha to paisay kisi aur ko chale jayenge aur wapas nahi milenge. Submit se pehle number dobara parh lena.',
-]);
+const withdrawNote = () => {
+  if (localStorage.getItem('wdNoteDone')) return;
+  noteBox('پیسے نکالنے کا طریقہ', [
+    '۱۔ کم سے کم 200 کوائنز نکال سکتے ہو۔',
+    '۲۔ پہلے وہ اکاؤنٹ چنو جس پر پیسے چاہئیں: ایزی پیسہ، جاز کیش، یوپیسہ یا نیا پے۔',
+    '۳۔ اپنا صحیح والا نمبر لکھو، جس پر تمہارا اکاؤنٹ بنا ہوا ہے۔',
+    '۴۔ اپنا پورا نام بھی لکھو، جو اکاؤنٹ پر لکھا ہے۔ نام غلط ہوا تو پیسے رک سکتے ہیں۔',
+    '۵۔ رقم لکھ کر Submit دباؤ۔ رقم تمہارے بیلنس سے کٹ جائے گی اور درخواست ایڈمن کے پاس چلی جائے گی۔',
+    '۶۔ ایڈمن چیک کر کے پیسے بھیج دے گا۔ تھوڑا وقت لگ سکتا ہے، بار بار درخواست مت بھیجنا۔',
+    'نوٹ: غلط نمبر لکھا تو پیسے کسی اور کو چلے جائیں گے اور واپس نہیں ملیں گے۔ Submit سے پہلے نمبر دوبارہ پڑھ لینا۔',
+  ]);
+};
 
 export function openWallet(me, onClose) {
   me = me || net.me || { coins: 0 };
@@ -57,7 +63,6 @@ export function openWallet(me, onClose) {
       h('button', { class: 'btn', style: 'flex:1;', onclick: () => showWithdraw() }, 'Withdraw')),
     h('div', { id: 'walletBox' }));
   document.getElementById('app').append(el);
-  showDeposit();
 
   const lab = t => h('p', { style: 'text-align:left; font-size:13px; margin:10px 0 4px;' }, t);
 
@@ -116,6 +121,7 @@ export function openWallet(me, onClose) {
           e.currentTarget.disabled = true;
           try {
             await net.api('/api/wallet/deposit-request', { method: 'POST', body: { amount, txid, sender, senderPhone, bank, shot } });
+            localStorage.setItem('depNoteDone', '1');
             toast('Deposit request chali gayi ✓ Admin check kar ke balance de dega', 'ok');
             showHistory();
           } catch (err) { toast(err.message || 'Request nahi gayi, dobara try karo', 'err'); }
@@ -157,6 +163,7 @@ export function openWallet(me, onClose) {
           e.currentTarget.disabled = true;
           try {
             await net.api('/api/wallet/withdraw-request', { method: 'POST', body: { amount, method, account: account + ' (' + name + ')' } });
+            localStorage.setItem('wdNoteDone', '1');
             toast('Withdraw request chali gayi ✓', 'ok');
             showHistory();
           } catch (err) { toast(err.message || 'Request nahi gayi, dobara try karo', 'err'); }
@@ -181,4 +188,6 @@ export function openWallet(me, onClose) {
       }
     } catch (e) { hb.innerHTML = '<div class="card c" style="margin-top:10px;">No history yet</div>'; }
   }
+
+  showDeposit();
 }
