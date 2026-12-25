@@ -1,5 +1,5 @@
 import * as E from './engine.js';
-import { openFriends, openShop, watchAd, adLabel, frameCls, face } from './extras.js';
+import { openFriends, openShop, frameCls, face } from './extras.js';
 import { app } from './app.js';
 import { net } from './net.js';
 import { sound } from './audio.js';
@@ -12,7 +12,50 @@ import { showGameNote } from './noteBoard.js';
 
 const safe = async (fn, btn) => { try { btn && (btn.disabled = true); return await fn(); } catch (e) { sound.error(); toast(e.message || 'Error', 'err'); } finally { btn && (btn.disabled = false); } };
 export const logoEl = (small) => h('div', { class: 'logo' + (small ? ' small' : '') }, h('div', { class: 'crescent-w', html: crescent }), h('div', { class: 'logo-t' }, ...'POMI'.split('').map((c, i) => h('span', { class: 'l' + i }, c))), h('div', { class: 'logo-s' }, 'LUDO'));
-const gotoAuth = () => app.go.auth(); 
+const gotoAuth = () => app.go.auth();
+
+// ======================= LEVEL 5 BONUS =======================
+function bonusLabel(m) {
+  if (m.bonus?.claimed) return 'Bonus mil gaya ✓';
+  if (m.bonus?.pending) return 'Bonus pending hai';
+  if (m.level >= 5) return 'Rs. 100 Bonus claim karo';
+  return 'Level 5 par Rs. 100 Bonus';
+}
+function openBonus() {
+  const m = net.me;
+  if (m.bonus?.claimed) return toast('Tumhe Level 5 bonus pehle mil chuka hai');
+  if (m.bonus?.pending) return toast('Bonus ki request ja chuki hai, admin ke OK ka intezar karo');
+  if (m.level < 5) return toast('Bonus Level 5 par milega. Tum abhi Level ' + m.level + ' par ho');
+  let shot = '';
+  const phone = h('input', { class: 'fld', placeholder: 'Apna Easypaisa / Upaisa number', inputmode: 'tel' });
+  const file = h('input', { type: 'file', accept: 'image/*', class: 'fld' });
+  const prev = h('img', { style: 'max-width:100%;border-radius:10px;display:none' });
+  file.onchange = () => {
+    const f = file.files[0]; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); const s = Math.min(1, 720 / img.width);
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      shot = c.toDataURL('image/jpeg', 0.72); prev.src = shot; prev.style.display = 'block';
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  };
+  const btn = h('button', { class: 'btn gold big' }, 'BONUS KI REQUEST BHEJO');
+  btn.onclick = () => safe(async () => {
+    if (!phone.value.trim()) throw new Error('Apna number likho');
+    if (!shot) throw new Error('Apne Level ka screenshot lagao');
+    const r = await net.api('/api/bonus/claim', { method: 'POST', body: { phone: phone.value.trim(), shot } });
+    if (r.me) net.setMe(r.me);
+    closeAllModals(); toast('Bonus ki request chali gayi. Admin OK karega to Rs. 100 mil jayenge');
+  }, btn);
+  modal(h('div', { class: 'opts' },
+    h('div', { class: 'odesc' }, 'Tum Level ' + m.level + ' par ho. Apna number likho aur apne Level ka screenshot lagao. Admin check kar ke Rs. 100 de dega. Ye bonus sirf aik dafa milta hai.'),
+    h('div', { class: 'olab' }, 'Apna number'), phone,
+    h('div', { class: 'olab' }, 'Level ka screenshot'), file, prev, btn),
+    { sheet: true, title: 'Level 5 Bonus Rs. 100' });
+}
 
 // ======================= AUTH =======================
 // Every way in is protected by a one-time code:
@@ -136,7 +179,7 @@ export function homeScreen() {
   const tile = (cls, art, label, fn) => h('button', { class: 'tile ' + cls, onclick: () => { sound.click(); fn(); } }, h('div', { class: 'tart', html: art }), h('div', { class: 'tlab' }, label));
   const pills = ['quick', 'classic', 'master'].map(m => h('button', { class: 'mpill' + (m === mode ? ' on' : ''), onclick: () => { mode = m; store.set('pomi_mode', m); pills.forEach((p, i) => p.classList.toggle('on', ['quick', 'classic', 'master'][i] === m)); desc.textContent = E.MODES[m].desc; sound.click(); } }, h('b', {}, E.MODES[m].name[0]), E.MODES[m].name));
   const desc = h('div', { class: 'mdesc' }, E.MODES[mode].desc);
-  const adBtn = h('button', { class: 'xbtn ad', onclick: () => { sound.click(); watchAd(); } }, h('span', {}, '🎬'), h('span', { class: 'adl' }));
+  const bonusBtn = h('button', { class: 'xbtn ad', onclick: () => { sound.click(); openBonus(); } }, h('span', {}, '🎁'), h('span', { class: 'adl' }));
   const nav = (ic, label, fn, dot) => h('button', { class: 'nav', onclick: () => { sound.click(); fn(); } }, h('span', { class: 'nic' }, icon(ic), dot), h('span', {}, label));
   const play = (o = {}) => playSheet({ mode, ...o });
   const el = h('div', { class: 'screen home' },
@@ -147,12 +190,12 @@ export function homeScreen() {
     logoEl(), h('div', { class: 'tiles' },
       h('div', { class: 'trow' }, tile('t-yellow wide', artDice(), 'Play Online', () => play()), tile('t-green', artTeam(), 'Team 2v2', () => play({ teams: true }))),
       h('div', { class: 'trow3' }, tile('t-blue', artPhone(), 'Private Room', () => privateSheet(mode)), tile('t-purple', artTrophy(), 'vs Computer', () => localSheet(mode)), tile('t-red', artCrown(), 'VIP Room', () => vipSheet(mode)))),
-    h('div', { class: 'xrow' }, h('button', { class: 'xbtn', onclick: () => { sound.click(); openFriends(); } }, icon('people'), h('span', {}, 'Friends')), h('button', { class: 'xbtn', onclick: () => { sound.click(); openShop('skins'); } }, icon('gift'), h('span', {}, 'Shop')), adBtn),
-    
+    h('div', { class: 'xrow' }, h('button', { class: 'xbtn', onclick: () => { sound.click(); openFriends(); } }, icon('people'), h('span', {}, 'Friends')), h('button', { class: 'xbtn', onclick: () => { sound.click(); openShop('skins'); } }, icon('gift'), h('span', {}, 'Shop')), bonusBtn),
     h('div', { class: 'bnav' }, nav('gift', 'Events', () => openEvents(), dotG.cloneNode()), h('button', { class: 'nav', onclick: () => { sound.click(); openWallet(); } }, h('span', { class: 'nic' }, '👛'), h('span', {}, 'Wallet')), nav('chat', 'Chat', () => openChat(), dotC), nav('people', 'Social', () => openSocial(), dotS)));
   const upd = () => {
     const m = me(); if (!m) return; coinsT.textContent = fmtRs(m.balance || 0); lvT.textContent = m.level; xpbar.style.width = Math.min(100, ((m.xp - m.xpBase) / (m.xpNext - m.xpBase)) * 100) + '%';
-    avWrap.replaceChildren(face({ ...m, frame: m.skins?.frame }, 46), h('span', { class: 'lvb' }, m.level)); xpT.textContent = m.level >= 100 ? 'MAX' : `${fmt(m.xp - m.xpBase)} / ${fmt(m.xpNext - m.xpBase)} XP`; adBtn.querySelector('.adl').textContent = adLabel(m); adBtn.disabled = m.ads.left <= 0;
+    avWrap.replaceChildren(face({ ...m, frame: m.skins?.frame }, 46), h('span', { class: 'lvb' }, m.level)); xpT.textContent = m.level >= 100 ? 'MAX' : `${fmt(m.xp - m.xpBase)} / ${fmt(m.xpNext - m.xpBase)} XP`;
+    bonusBtn.querySelector('.adl').textContent = bonusLabel(m); bonusBtn.disabled = !!m.bonus?.claimed;
     const canDaily = m.missions?.some(x => x.have >= x.need && !x.claimed); el.querySelectorAll('.dot').forEach((d, i) => { });
     el.querySelectorAll('.topbar .dot, .chest .dot, .bnav .nav:first-child .dot').forEach(d => d.style.display = canDaily ? 'block' : 'none');
     el.querySelectorAll('.bnav .nav:nth-child(3) .dot').forEach(d => d.style.display = 'none'); el.querySelectorAll('.bnav .nav:nth-child(4) .dot').forEach(d => d.style.display = m.reqIn || m.unread ? 'block' : 'none');
@@ -181,7 +224,6 @@ function optionsSheet({ title, fees, defaults, cta, free = false, onGo, note, fo
       note && h('div', { class: 'odesc' }, note),
       code && h('div', { class: 'row2' }, h('button', { class: 'btn blue', onclick: () => { sound.click(); m.close(true); net.send({ t: 'room_create', mode: st.mode, fee: st.fee, ...f }); } }, 'Create Code'), h('button', { class: 'btn blue', onclick: () => { sound.click(); m.close(true); joinSheet(); } }, 'Join Code')),
       h('button', { class: 'btn gold big', onclick: () => { sound.click(); m.close(true); onGo({ mode: st.mode, fee: st.fee, ...f }); } }, cta)].filter(Boolean));
-      
   };
   m = modal(body, { sheet: true, title }); render(); return m;
 }
