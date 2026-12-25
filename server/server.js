@@ -62,7 +62,7 @@ function publicSelf(u) {
 }
 // Deposit par kitni game khelni paregi: 100 par poori, 100 se zyada aur 500 se kam par 50%, 500 ya zyada par 60%
 const wagerFor = amount => amount <= 100 ? amount : amount < 500 ? Math.ceil(amount * 0.5) : Math.ceil(amount * 0.6);
-const shotOk = s => typeof s === 'string' && s.startsWith('data:[STRIPPED] && s.length > 100 && s.length < 800000;
+const shotOk = s => typeof s === 'string' && s.startsWith('data:' + 'image/') && s.length > 100 && s.length < 800000;
 const shotHash = s => crypto.createHash('sha256').update(s).digest('hex');
 const shotUsed = hash => walletReqs.some(x => x.shotHash === hash) || store.history.some(x => x.shotHash === hash);
 
