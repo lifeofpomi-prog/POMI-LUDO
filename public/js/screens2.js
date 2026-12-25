@@ -10,8 +10,6 @@ const meRefresh = async () => { const r = await net.api('/api/me'); net.setMe(r.
 
 // ---------------- free coins - KHATAM, AB WALLET KHULEGA ----------------
 export function openFreeCoins() {
-  // Purana Free Coins / Daily Reward band kar diya hai.
-  // Ab koi bhi purana button dabayega to seedha Wallet khulega.
   import('./wallet.js').then(m => m.openWallet());
 }
 
@@ -19,13 +17,17 @@ export function openFreeCoins() {
 export function openEvents() {
   const body = h('div', { class: 'events' }); const mod = modal(body, { title: 'Events', cls: 'full' });
   const render = () => {
-    const m = net.me, d = m.daily;
+    const m = net.me, d = m.daily, b = m.bonus || {};
     fill(body, h('div', { class: 'sec' }, 'Wallet'),
     h('button', { class: 'btn gold big', onclick: () => { mod.close(true); import('./wallet.js').then(m => m.openWallet()); } }, 'Open Wallet - Deposit / Withdraw'),
     h('div', { class: 'hint c' }, 'Free Coins are disabled. Balance only comes from Wallet.'),
+      !b.claimed && h('div', { class: 'card c', style: 'margin:10px 0; border:2px solid #f5b301;' },
+        h('b', { style: 'font-size:17px;' }, b.pending ? '🎁 Level 5 Bonus ki request chali gayi hai ⏳' : m.level >= 5 ? '🎉 Level 5 ho gaya! 100 rupay Bonus lo' : '🎁 Level 5 karo, 100 rupay Bonus pao!'),
+        h('p', { style: 'font-size:13px; opacity:0.85; margin:6px 0;' }, 'Paisay wali game jeetne se XP barhti hai. Level 5 hote hi Wallet se 100 rupay bonus maang sakte ho.'),
+        h('button', { class: 'btn gold', onclick: () => { mod.close(true); import('./wallet.js').then(m => m.openWallet()); } }, 'Wallet Kholo')),
       h('div', { class: 'sec' }, 'Daily Missions'), m.missions.map(x => h('div', { class: 'mis' }, h('div', { class: 'mi-t' }, h('b', {}, x.label), h('div', { class: 'xpb' }, h('i', { style: `width:${(x.have / x.need) * 100}%` })), h('small', {}, `${x.have}/${x.need}`)),
-        h('button', { class: 'btn ' + (x.claimed ? 'ghost' : 'gold') + ' sm', disabled: x.claimed || x.have < x.need, onclick: e => safe(async () => { const r = await net.api('/api/missions/claim', { method: 'POST', body: { id: x.id } }); net.setMe(r.me); sound.coin(); toast(`+${r.reward} XP earned`, 'ok'); render(); }, e.currentTarget) }, x.claimed ? 'Done ✓' : ['+', x.reward, ' XP']))),
-        h('div', { class: 'hint c' }, 'Missions give only XP, no Rs.'));
+        h('button', { class: 'btn ghost sm', disabled: true }, x.have >= x.need ? 'Done ✓' : 'Chal raha hai'))),
+        h('div', { class: 'hint c' }, 'Missions se XP nahi milti. XP sirf paisay wali game jeetne par milti hai.'));
   }; render(); const off = net.on('me', () => { if (document.body.contains(body)) render(); else off(); });
 }
 
@@ -52,12 +54,12 @@ export function openProfile() {
     const big = h('div', { class: 'bigav' }, avatar(av, 84));
     fill(body, big, h('div', { class: 'pid', onclick: () => { copyText(m.uid); toast('ID copied'); } }, 'ID: ', h('b', {}, m.uid), ' ', icon('copy')), grid, h('div', { class: 'olab' }, 'Name'), name,
       h('button', { class: 'btn gold', onclick: e => safe(async () => { const r = await net.api('/api/profile', { method: 'PATCH', body: { name: name.value, avatar: av } }); net.setMe(r.me); toast('Profile saved', 'ok'); }, e.currentTarget) }, 'Save'),
-      h('div', { class: 'lvcard' }, h('b', {}, 'Level ' + m.level), h('div', { class: 'xpb' }, h('i', { style: `width:${((m.xp - m.xpBase) / (m.xpNext - m.xpBase)) * 100}%` })), h('small', {}, `${m.xp - m.xpBase} / ${m.xpNext - m.xpBase} XP`)),
+      h('div', { class: 'lvcard' }, h('b', {}, 'Level ' + m.level), h('div', { class: 'xpb' }, h('i', { style: `width:${((m.xp - m.xpBase) / (m.xpNext - m.xpBase)) * 100}%` })), h('small', {}, `${m.xp - m.xpBase} / ${m.xpNext - m.xpBase} XP`),
+        !(m.bonus || {}).claimed && h('p', { style: 'font-size:13px; color:#f5b301; font-weight:bold; margin:8px 0 0;' }, m.level >= 5 ? '🎉 Level 5 ho gaya! Wallet se 100 rupay Bonus lo' : '🎁 Level 5 par 100 rupay Bonus milega!')),
       h('div', { class: 'stats' }, [['Games', s.games], ['Wins', s.wins], ['Win rate', rate + '%'], ['Captures', s.captures], ['Home', s.home]].map(([k, v]) => h('div', {}, h('b', {}, v), h('small', {}, k)))),
       linkBox(render));
   }; render();
 }
-/** Link an extra email address / mobile number to the account (verified with a one-time code). */
 function linkBox(done) {
   const m = net.me; const have = [m.email && ['Email', m.email], m.phone && ['Mobile', m.phone]].filter(Boolean);
   const id = h('input', { class: 'fld', placeholder: !m.email ? 'Add email address' : 'Add mobile number (+country code)', type: 'text' }), code = h('input', { class: 'fld code hide', placeholder: '••••••', inputmode: 'numeric', maxlength: 6 }), err = h('div', { class: 'ferr' });
@@ -71,22 +73,48 @@ function linkBox(done) {
   }, btn);
   return h('div', { class: 'upg' }, h('b', {}, '🔐 Sign-in details'), have.map(([k, v]) => h('small', {}, `${k}: ${v}`)), (!m.email || !m.phone) && h('small', {}, 'Link another contact so you can always recover your account.'), (!m.email || !m.phone) && id, code, err, (!m.email || !m.phone) && btn);
 }
+
+// ---------------- report ----------------
 function openReport() {
   const cat = h('select', { class: 'fld' },
     h('option', { value: 'Deposit' }, 'Deposit Issue'),
     h('option', { value: 'Withdraw' }, 'Withdraw Issue'),
+    h('option', { value: 'Bonus' }, 'Level 5 Bonus Issue'),
     h('option', { value: 'Game' }, 'Game Issue'),
     h('option', { value: 'Player' }, 'Report a Player'),
     h('option', { value: 'Other' }, 'Other'));
-  const text = h('textarea', { class: 'fld', rows: 5, maxlength: 1000, placeholder: 'Write your problem here...' });
+  const text = h('textarea', { class: 'fld', rows: 4, maxlength: 1000, placeholder: 'Write your problem here...' });
+  const listBox = h('div', {}, h('div', { class: 'empty' }, 'Loading your reports…'));
+  const loadMine = async () => {
+    try {
+      const r = await net.api('/api/my-reports');
+      if (!r.list || !r.list.length) { listBox.replaceChildren(h('div', { class: 'empty' }, 'Abhi tak koi report nahi bheji.')); return; }
+      listBox.replaceChildren(h('div', { class: 'olab' }, 'Meri Reports'), ...r.list.map(x => {
+        const done = x.status === 'resolved';
+        return h('div', { class: 'card', style: 'margin:8px 0; text-align:left; padding:12px;' },
+          h('div', { style: 'display:flex; justify-content:space-between; gap:8px;' },
+            h('b', {}, x.cat || 'Other'),
+            h('b', { style: 'color:' + (done ? '#2ecc71' : '#f1c40f') + '; font-size:13px;' }, done ? '✅ Resolved' : '⏳ Pending')),
+          h('p', { style: 'font-size:14px; margin:8px 0; white-space:pre-wrap;' }, x.text),
+          h('small', { style: 'opacity:0.6;' }, new Date(x.createdAt || Date.now()).toLocaleString()),
+          x.reply ? h('div', { style: 'margin-top:10px; padding:10px; border-radius:10px; background:rgba(245,179,1,0.15); border:1px solid #f5b301;' },
+            h('b', { style: 'color:#f5b301;' }, '👑 Admin ka jawab:'),
+            h('p', { style: 'font-size:14px; margin:6px 0 0; white-space:pre-wrap;' }, x.reply)) : null);
+      }));
+    } catch (e) { listBox.replaceChildren(h('div', { class: 'empty' }, 'Reports load nahi hui, dobara try karo.')); }
+  };
   const mod = modal(h('div', { class: 'settings' },
-    h('div', { class: 'hint' }, 'Write any problem or complaint here and send it. The admin will receive it.'),
+    h('div', { class: 'hint' }, 'Apna masla likh kar bhejo. Report yahin nazar aayegi, admin ka jawab bhi yahin milega.'),
     cat, text,
     h('button', { class: 'btn gold', onclick: e => safe(async () => {
       if (text.value.trim().length < 5) return toast('Please write your problem clearly', 'err');
       await net.api('/api/report', { method: 'POST', body: { cat: cat.value, text: text.value.trim() } });
-      toast('Report sent ✓ Thank you', 'ok'); mod.close(true);
-    }, e.currentTarget) }, 'Send Report')), { title: '📣 Report a Problem', cls: 'small' });
+      text.value = '';
+      toast('Report bhej di gayi ✓ Neeche Pending nazar aa rahi hai', 'ok');
+      loadMine();
+    }, e.currentTarget) }, 'Send Report'),
+    listBox), { title: '📣 Report a Problem', cls: 'full' });
+  loadMine();
 }
 export function openSettings() {
   const row = (label, on, fn) => { const b = h('button', { class: 'switch' + (on ? ' on' : ''), onclick: () => { const v = !b.classList.contains('on'); b.classList.toggle('on', v); fn(v); sound.click(); } }, h('i')); return h('div', { class: 'setrow' }, h('span', {}, label), b); };

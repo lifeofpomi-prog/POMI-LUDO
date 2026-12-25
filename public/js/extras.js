@@ -1,7 +1,8 @@
-// Friends panel, rewarded ads, shop + skins, level-up / VIP popups. (Added on top of the finished game; gameplay untouched.)
+// Friends panel, shop + skins, level-up / VIP popups. (Ads khatam kar diye gaye hain.)
 import { net } from './net.js';
 import { sound } from './audio.js';
 import { h, icon, coin, avatar, fmt, toast, modal, fill, copyText } from './util.js';
+import { openWallet } from './wallet.js';
 
 const safe = async fn => { try { return await fn(); } catch (e) { sound.error?.(); toast(e.message || 'Something went wrong', 'err'); return null; } };
 export const frameCls = f => (f && f !== 'none' ? ' fr-' + f : '');
@@ -15,69 +16,45 @@ export function face(u, size = 44) {
   return h('span', { class: 'face' + frameCls(u.frame), style: `--fs:${size}px` }, inner, u.vip && h('i', { class: 'vipdot', title: 'VIP' }, '👑'));
 }
 
-// ====================== REWARDED ADS ======================
-/*
- * AdMob placeholder.  A web page / TWA cannot load the AdMob SDK directly, so the ad is shown through a bridge:
- *   window.PomiRewardedAd = { show(adUnitId) -> Promise<boolean> }   // true when the full ad was watched
- * Put your native / H5 ad SDK behind that function and set ADMOB_REWARDED_UNIT_ID on the server (a Google TEST unit is used by default).
- * Without a bridge a 5-second sample ad is shown so the whole reward flow can be tested.
- */
-function showSampleAd(unit, secs) {
-  return new Promise(resolve => {
-    let left = secs, done = false; const bar = h('i'), txt = h('b', {}, `Reward in ${left}s`);
-    const close = h('button', { class: 'btn gold', disabled: true }, 'Claim reward');
-    const body = h('div', { class: 'adbox' }, h('div', { class: 'adtag' }, 'AD · placeholder'), h('div', { class: 'adart' }, '🎬'), h('div', { class: 'adun' }, 'Ad unit: ' + unit), h('div', { class: 'xpb' }, bar), txt, close);
-    const m = modal(body, { title: 'Rewarded Ad', closable: false, cls: 'small' });
-    const iv = setInterval(() => { left--; bar.style.width = (100 * (secs - left) / secs) + '%'; if (left <= 0) { clearInterval(iv); done = true; txt.textContent = 'Thanks for watching!'; close.disabled = false; } else txt.textContent = `Reward in ${left}s`; }, 1000);
-    bar.style.width = '0%'; close.onclick = () => { m.close(true); resolve(true); };
-    // closing early is not offered; leaving the page simply forfeits the reward
-  });
-}
-export async function watchAd() {
-  const me = net.me; if (!me) return;
-  if (me.ads.left <= 0) return toast('You have watched all 10 ads for today. Come back tomorrow!', 'err');
-  const cfg = net.cfg.ads || {};
-  const t = await safe(() => net.api('/api/ad/start', { method: 'POST', body: {} })); if (!t) return;
-  let ok = false;
-  try { ok = window.PomiRewardedAd ? await window.PomiRewardedAd.show(cfg.unit) : await showSampleAd(cfg.unit, Math.ceil((t.minWatchMs || 4500) / 1000) + 1); }
-  catch { ok = null; }
-  if (ok === null) return toast('Ad not available, try later', 'err');
-  if (!ok) return toast('Ad closed early — no reward.', 'err');
-  const r = await safe(() => net.api('/api/ad/claim', { method: 'POST', body: { ticket: t.ticket } })); if (!r) return;
-  net.setMe(r.me); sound.coin(); toast(`+${fmt(r.reward)} XP! ${r.me.ads.left} ads left today`, 'ok', 3000);
-}
-export const adLabel = m => `Watch Ad & Earn · ${m.ads.left}/${m.ads.max} left`;
-
 // ====================== LEVEL UP / VIP ======================
 export function levelUpPopup(r) {
   const list = (r.unlocks || []);
-  const vip = () => { if (!r.vipUnlocked) return; sound.win?.(); modal(h('div', { class: 'vippop' }, h('div', { class: 'crown' }, '👑'), h('h2', {}, 'VIP Unlocked!'), h('p', {}, 'You reached Level 5 and are now a VIP.'),
-    h('ul', {}, h('li', {}, '💰 Daily bonus XP ×2'), h('li', {}, '🛡️ Special VIP frame on your profile'), h('li', {}, '💬 VIP badge in chat'), h('li', {}, '🚪 Access to VIP rooms')), h('button', { class: 'btn gold', onclick: () => closeTop() }, 'Awesome!')), { cls: 'small', title: 'VIP' }); };
-  let mod; const closeTop = () => mod2?.close(true); let mod2;
-  if (!r.levelUp) { mod2 = null; return vip(); }
-  mod = modal(h('div', { class: 'lvpop' }, h('div', { class: 'burst2' }, '⭐'), h('h2', {}, 'Level Up!'), h('div', { class: 'lvnum' }, 'Level ' + r.levelUp), r.bonus ? h('p', {}, h('b', {}, fmt(r.bonus) + ' bonus XP')) : null,
-    list.length ? h('div', { class: 'unl' }, h('small', {}, 'New unlocks'), list.map(s => h('div', { class: 'unitem' }, '🎁 ' + s.name))) : null, h('button', { class: 'btn gold', onclick: () => mod.close() }, 'Continue')), { cls: 'small', title: '', onClose: () => setTimeout(vip, 250) });
+  const vip = () => {
+    if (!r.vipUnlocked) return; sound.win?.();
+    const m = modal(h('div', { class: 'vippop' }, h('div', { class: 'crown' }, '👑'), h('h2', {}, 'VIP Unlocked!'),
+      h('p', {}, 'Tum Level 5 par pohanch gaye ho aur ab VIP ho.'),
+      h('p', { style: 'font-size:18px; font-weight:bold; color:#f5b301;' }, '🎁 Tumhe 100 rupay Bonus bhi mila hai!'),
+      h('ul', {},
+        h('li', {}, '🎁 100 rupay Level 5 Bonus'),
+        h('li', {}, '🛡️ Special VIP frame on your profile'),
+        h('li', {}, '💬 VIP badge in chat'),
+        h('li', {}, '🚪 Access to VIP rooms')),
+      h('button', { class: 'btn gold', onclick: () => { m.close(true); openWallet(); } }, '100 Rupay Bonus Lo'),
+      h('button', { class: 'btn ghost', onclick: () => m.close(true) }, 'Baad me')), { cls: 'small', title: 'VIP' });
+  };
+  if (!r.levelUp) return vip();
+  const mod = modal(h('div', { class: 'lvpop' }, h('div', { class: 'burst2' }, '⭐'), h('h2', {}, 'Level Up!'), h('div', { class: 'lvnum' }, 'Level ' + r.levelUp),
+    r.levelUp < 5 ? h('p', {}, '🎁 Level 5 par 100 rupay Bonus milega!') : null,
+    list.length ? h('div', { class: 'unl' }, h('small', {}, 'New unlocks'), list.map(s => h('div', { class: 'unitem' }, '🎁 ' + s.name))) : null,
+    h('button', { class: 'btn gold', onclick: () => mod.close() }, 'Continue')), { cls: 'small', title: '', onClose: () => setTimeout(vip, 250) });
   sound.win?.();
 }
 
 // ====================== SHOP / SKINS ======================
-export function openShop(start = 'coins') {
-  const body = h('div', { class: 'shop' }); let tab = start; const mod = modal(body, { title: 'Shop', cls: 'full' });
+export function openShop(start = 'skins') {
+  const body = h('div', { class: 'shop' }); const mod = modal(body, { title: 'Shop', cls: 'full' });
   const render = () => {
     const m = net.me, lv = m.level, cat = net.cfg.skins || {};
-    const tabs = h('div', { class: 'tabs' }, [['coins', 'Earn XP'], ['skins', 'Skins']].map(([k, l]) => h('button', { class: 'tab' + (tab === k ? ' on' : ''), onclick: () => { tab = k; render(); } }, l)));
-    let content;
-    if (tab === 'coins') content = h('div', { class: 'shopc' }, h('div', { class: 'adcard' }, h('div', { class: 'adic' }, '🎬'), h('div', { class: 'adtx' }, h('b', {}, `Watch Ad & Earn ${fmt(m.ads.reward)} XP`), h('small', {}, `${m.ads.left} of ${m.ads.max} ads left today`)), h('button', { class: 'btn gold sm', disabled: m.ads.left <= 0, onclick: async () => { await watchAd(); render(); } }, m.ads.left > 0 ? 'Watch' : 'Done')), h('div', { class: 'hint c' }, 'XP is only for levels. Balance only comes from Wallet.'));
-    else {
-      const sec = (kind, title) => h('div', { class: 'skinsec' }, h('div', { class: 'olab' }, title), h('div', { class: 'skingrid' }, (cat[kind] || []).map(s => {
-        const open = lv >= s.lv, on = (m.skins || {})[kind] === s.id;
-        return h('div', { class: 'skin' + (on ? ' on' : '') + (open ? '' : ' locked'), onclick: open && !on ? () => safe(async () => { const r = await net.api('/api/skin/equip', { method: 'POST', body: { kind, id: s.id } }); net.setMe(r.me); sound.click(); render(); }) : null },
-          h('div', { class: `swatch sw-${kind}-${s.id}` }, !open && h('span', { class: 'lk' }, '🔒')), h('b', {}, s.name), s.tag && h('em', { class: 'stag' }, s.tag),
-          open ? h('small', { class: on ? 'eq' : '' }, on ? '✓ Equipped' : 'Tap to equip') : h('small', { class: 'unl' }, `🔒 Unlock at Level ${s.lv}`));
-      })));
-      content = h('div', {}, h('div', { class: 'hint c' }, `Your level: ${lv} / 100 — skins unlock automatically as you level up.`), sec('board', 'Board skins'), sec('dice', 'Dice skins'), sec('frame', 'ID frames'));
-    }
-    fill(body, tabs, content);
+    const sec = (kind, title) => h('div', { class: 'skinsec' }, h('div', { class: 'olab' }, title), h('div', { class: 'skingrid' }, (cat[kind] || []).map(s => {
+      const open = lv >= s.lv, on = (m.skins || {})[kind] === s.id;
+      return h('div', { class: 'skin' + (on ? ' on' : '') + (open ? '' : ' locked'), onclick: open && !on ? () => safe(async () => { const r = await net.api('/api/skin/equip', { method: 'POST', body: { kind, id: s.id } }); net.setMe(r.me); sound.click(); render(); }) : null },
+        h('div', { class: `swatch sw-${kind}-${s.id}` }, !open && h('span', { class: 'lk' }, '🔒')), h('b', {}, s.name), s.tag && h('em', { class: 'stag' }, s.tag),
+        open ? h('small', { class: on ? 'eq' : '' }, on ? '✓ Equipped' : 'Tap to equip') : h('small', { class: 'unl' }, `🔒 Unlock at Level ${s.lv}`));
+    })));
+    fill(body,
+      h('div', { class: 'hint c' }, `Your level: ${lv} / 100 — skins unlock automatically as you level up.`),
+      lv < 5 ? h('div', { class: 'hint c', style: 'color:#f5b301; font-weight:bold;' }, '🎁 Level 5 par 100 rupay Bonus milega!') : null,
+      sec('board', 'Board skins'), sec('dice', 'Dice skins'), sec('frame', 'ID frames'));
   };
   render(); const off = net.on('me', () => { if (document.body.contains(body)) render(); else off(); });
 }

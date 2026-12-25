@@ -1,6 +1,7 @@
 // Unlockables. Every skin unlocks automatically at its level. Ids are shared with public/css/skins.css.
 export const VIP_LEVEL = 5, MAX_LEVEL = 100;
-export const ADS = { reward: 100, perDay: 10, minWatchMs: 4500 };
+// Ads band hain, XP sirf paisay wali game jeetne par milti hai
+export const ADS = { reward: 0, perDay: 0, minWatchMs: 0 };
 export const SKINS = {
   board: [
     { id: 'classic', name: 'Classic Board', lv: 1 }, { id: 'sunset', name: 'Board Skin 1 · Sunset', lv: 2 }, { id: 'ocean', name: 'Board Skin 2 · Ocean', lv: 10 },

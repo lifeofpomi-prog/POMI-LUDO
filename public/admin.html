@@ -8,10 +8,10 @@
 *{box-sizing:border-box}
 body{font-family:system-ui,sans-serif;background:#0f1226;color:#fff;margin:0;padding:14px;max-width:1100px;margin:auto}
 h1{font-size:24px;margin:6px 0} h2{font-size:18px;margin:20px 0 10px}
-input,button{padding:11px 14px;border-radius:9px;border:0;font-size:15px}
-input{background:#fff;color:#111;width:100%;margin:6px 0}
+input,button,textarea{padding:11px 14px;border-radius:9px;border:0;font-size:15px}
+input,textarea{background:#fff;color:#111;width:100%;margin:6px 0}
 button{background:#f5b301;color:#111;font-weight:bold;cursor:pointer}
-button.red{background:#e74c3c;color:#fff} button.grey{background:#3a3f63;color:#fff} button.green{background:#2ecc71;color:#fff}
+button.red{background:#e74c3c;color:#fff} button.grey{background:#3a3f63;color:#fff} button.green{background:#2ecc71;color:#fff} button.blue{background:#3498db;color:#fff}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;position:sticky;top:0;background:#0f1226;padding:8px 0;z-index:5}
 .tabs button{background:#23284d;color:#fff;position:relative}
 .tabs button.on{background:#f5b301;color:#111}
@@ -23,13 +23,16 @@ table{width:100%;border-collapse:collapse;font-size:13px;background:rgba(255,255
 td,th{padding:9px 7px;border-bottom:1px solid rgba(255,255,255,.1);text-align:left;vertical-align:top}
 th{opacity:.75;font-size:12px;text-transform:uppercase}
 .on{color:#2ecc71;font-weight:bold} .off{opacity:.55}
-img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px 0}
+img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px 0;cursor:pointer}
+img.thumb{max-width:90px;width:100%;border-radius:8px;display:block;cursor:pointer}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .small{font-size:12px;opacity:.75}
 .tag{display:inline-block;background:#23284d;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:bold}
-.tag.dep{background:#14532d} .tag.wd{background:#7c2d12} .tag.rep{background:#713f12}
+.tag.dep{background:#14532d} .tag.wd{background:#7c2d12} .tag.rep{background:#713f12} .tag.bon{background:#713f12}
 .empty{background:rgba(255,255,255,.05);border-radius:12px;padding:18px;text-align:center;opacity:.8}
 .sec{display:none} .sec.on{display:block}
 .reptext{white-space:pre-wrap;line-height:1.55;margin:10px 0;font-size:15px}
+.replybox{background:rgba(245,179,1,.12);border:1px solid #f5b301;border-radius:10px;padding:10px;margin:10px 0;white-space:pre-wrap}
+.pend{color:#f1c40f;font-weight:bold} .done{color:#2ecc71;font-weight:bold}
 </style>
 </head>
 <body>
@@ -45,6 +48,7 @@ img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px
   <div class="tabs" id="tabs">
     <button data-s="overview" class="on" onclick="tab('overview')">Overview</button>
     <button data-s="wallet" onclick="tab('wallet')">Wallet Requests<span class="badge" id="bWallet" style="display:none"></span></button>
+    <button data-s="bonus" onclick="tab('bonus')">🎁 Bonus<span class="badge" id="bBonus" style="display:none"></span></button>
     <button data-s="reports" onclick="tab('reports')">📣 Reports<span class="badge" id="bReports" style="display:none"></span></button>
     <button data-s="users" onclick="tab('users')">Users</button>
     <button data-s="bets" onclick="tab('bets')">Betting</button>
@@ -58,6 +62,10 @@ img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px
 
   <div class="sec" id="s-wallet">
     <h2>Pending Deposit / Withdraw Requests</h2><div id="pending"></div>
+  </div>
+
+  <div class="sec" id="s-bonus">
+    <h2>🎁 Level 5 Bonus Requests (100 Rupay)</h2><div id="bonus"></div>
   </div>
 
   <div class="sec" id="s-reports">
@@ -75,7 +83,7 @@ img.shot{max-width:300px;width:100%;border-radius:10px;display:block;margin:10px
   </div>
 
   <div class="sec" id="s-history">
-    <h2>Deposit / Withdraw History</h2><div id="history"></div>
+    <h2>Deposit / Withdraw / Bonus History</h2><div id="history"></div>
   </div>
 </div>
 <script>
@@ -102,6 +110,7 @@ function tab(name) {
 const cards = (id, arr) => document.getElementById(id).innerHTML =
   arr.map(x => `<div class="card"><b>${esc(x[1])}</b><span>${esc(x[0])}</span></div>`).join('');
 const badge = (id, n) => { const el = document.getElementById(id); el.textContent = n; el.style.display = n ? 'inline-block' : 'none'; };
+const shotImg = (shot, cls) => shot ? `<img class="${cls}" src="${esc(shot)}" onclick="window.open(this.src)">` : '<div class="small">No screenshot</div>';
 
 async function load() {
   const [s, u, w, b, rep] = await Promise.all([
@@ -110,14 +119,18 @@ async function load() {
     api('/api/admin/reports').catch(() => ({ list: [] }))
   ]);
   USERS = u.list;
+  const bonusList = w.bonus || [];
+  const pendingReports = rep.list.filter(x => x.status !== 'resolved');
   document.getElementById('updated').textContent = 'Updated: ' + new Date().toLocaleTimeString();
   badge('bWallet', w.list.length);
-  badge('bReports', rep.list.length);
+  badge('bBonus', bonusList.length);
+  badge('bReports', pendingReports.length);
 
   cards('stats', [
     ['Online Now', s.online + ' / ' + s.max], ['Total Users', s.users], ['Total Games', s.totalGames],
     ['In User Wallets', rs(s.coinsInCirculation)], ['House Balance', rs(s.houseCoins)],
-    ['Pending Requests', w.list.length], ['New Reports', rep.list.length], ['Server Uptime', s.uptimeMin + ' min']
+    ['Pending Requests', w.list.length], ['Bonus Requests', bonusList.length], ['Pending Reports', pendingReports.length],
+    ['Server Uptime', s.uptimeMin + ' min']
   ]);
   const by = v => USERS.filter(x => x.via === v).length;
   cards('logins', [
@@ -133,7 +146,7 @@ async function load() {
       <div class="small" style="margin:6px 0">${esc(x.userName)} (${esc(x.userUid)}) · ${when(x.createdAt)}</div>
       ${x.type==='deposit'
         ? `<div>Sent to: <b>${esc(x.bank||'-')}</b><br>Transaction ID: <b>${esc(x.txid||'-')}</b><br>Sender: ${esc(x.sender||'-')} ${esc(x.senderPhone||'')}</div>
-           ${x.shot ? `<img class="shot" src="${esc(x.shot)}">` : '<div class="small">No screenshot</div>'}`
+           ${shotImg(x.shot, 'shot')}`
         : `<div>Method: <b>${esc(x.method||'-')}</b><br>Account: <b>${esc(x.account||'-')}</b></div>`}
       <div class="row" style="margin-top:10px">
         <button class="green" onclick="act('${x.id}','approve')">✅ Approve</button>
@@ -141,11 +154,29 @@ async function load() {
       </div>
     </div>`).join('') : '<div class="empty">No pending requests.</div>';
 
+  document.getElementById('bonus').innerHTML = bonusList.length ? bonusList.map(x => `
+    <div class="card" style="margin:10px 0">
+      <div class="row"><span class="tag bon">🎁 Level 5 Bonus</span><b style="font-size:20px">${rs(x.amount)}</b></div>
+      <div class="small" style="margin:6px 0">${esc(x.userName)} (${esc(x.userUid)}) · Level ${esc(x.level || 5)} · ${when(x.createdAt)}</div>
+      <div>User ka number: <b>${esc(x.phone || x.senderPhone || '-')}</b></div>
+      ${shotImg(x.shot, 'shot')}
+      <div class="row" style="margin-top:10px">
+        <button class="green" onclick="act('${x.id}','approve')">✅ OK - 100 Wallet Me Dalo</button>
+        <button class="red" onclick="act('${x.id}','reject')">❌ Reject</button>
+      </div>
+    </div>`).join('') : '<div class="empty">Koi bonus request nahi hai.</div>';
+
   document.getElementById('reports').innerHTML = rep.list.length ? rep.list.map(x => `
     <div class="card" style="margin:10px 0">
-      <div class="row"><span class="tag rep">${esc(x.cat || 'Other')}</span><b>${esc(x.name)}</b><span class="small">${esc(x.uid)} · ${when(x.createdAt)}</span></div>
+      <div class="row"><span class="tag rep">${esc(x.cat || 'Other')}</span><b>${esc(x.name)}</b><span class="small">${esc(x.uid)} · ${when(x.createdAt)}</span>
+      <span class="${x.status==='resolved'?'done':'pend'}">${x.status==='resolved'?'✅ Resolved':'⏳ Pending'}</span></div>
       <div class="reptext">${esc(x.text)}</div>
-      <button class="green" onclick="reportDone('${x.id}')">✔ Mark Done</button>
+      ${x.reply ? `<div class="replybox"><b>👑 Tumhara jawab:</b><br>${esc(x.reply)}</div>` : ''}
+      <textarea id="rep-${x.id}" rows="3" placeholder="User ko jawab likho...">${esc(x.reply || '')}</textarea>
+      <div class="row">
+        <button class="green" onclick="reportReply('${x.id}', true)">✔ Jawab Bhejo aur OK Karo</button>
+        <button class="blue" onclick="reportReply('${x.id}', false)">Jawab Bhejo (Pending Rahe)</button>
+      </div>
     </div>`).join('') : '<div class="empty">No reports yet. User reports will appear here.</div>';
 
   document.getElementById('bets').innerHTML = b.list.length ? `<div style="overflow:auto"><table>
@@ -157,11 +188,12 @@ async function load() {
     : '<div class="empty">No betting games yet.</div>';
 
   document.getElementById('history').innerHTML = w.history.length ? `<div style="overflow:auto"><table>
-    <tr><th>Time</th><th>User</th><th>Type</th><th>Amount</th><th>Proof / Detail</th><th>Status</th></tr>
+    <tr><th>Time</th><th>User</th><th>Type</th><th>Amount</th><th>Screenshot</th><th>Proof / Detail</th><th>Status</th></tr>
     ${w.history.map(x => `<tr><td>${when(x.decidedAt||x.createdAt)}</td>
       <td>${esc(x.userName)}<br><span class="small">${esc(x.userUid)}</span></td>
-      <td>${esc(x.type)}</td><td>${rs(x.amount)}</td>
-      <td>${esc(x.txid || x.account || '')}<br><span class="small">${esc(x.bank || x.method || '')} ${esc(x.sender||'')} ${esc(x.senderPhone||'')}</span></td>
+      <td>${x.type==='bonus'?'🎁 bonus':esc(x.type)}</td><td>${rs(x.amount)}</td>
+      <td>${x.shot ? shotImg(x.shot, 'thumb') : '<span class="small">-</span>'}</td>
+      <td>${esc(x.txid || x.account || x.phone || '')}<br><span class="small">${esc(x.bank || x.method || '')} ${esc(x.sender||'')} ${esc(x.senderPhone||'')}</span></td>
       <td>${esc(x.status)}</td></tr>`).join('')}</table></div>` : '<div class="empty">History is empty.</div>';
 }
 
@@ -169,14 +201,17 @@ function drawUsers() {
   const q = (document.getElementById('q').value || '').toLowerCase();
   const list = USERS.filter(u => !q || [u.name,u.uid,u.email,u.phone,u.via].join(' ').toLowerCase().includes(q));
   document.getElementById('users').innerHTML =
-    `<tr><th>User</th><th>Sign-in</th><th>Level</th><th>Wallet</th><th>Total Deposit</th><th>Total Withdraw</th><th>Games</th><th>Wins</th><th>Last Online</th></tr>` +
+    `<tr><th>User</th><th>Sign-in</th><th>Level</th><th>Wallet</th><th>Game Baaki</th><th>Bonus</th><th>Total Deposit</th><th>Total Withdraw</th><th>Games</th><th>Wins</th><th>Last Online</th></tr>` +
     list.map(u => `<tr>
       <td><b>${esc(u.name)}</b><br><span class="small">${esc(u.uid)}</span><br>
       <span class="${u.online?'on':'off'}">${u.online?'● Online now':'○ Offline'}</span>
       ${u.blocked?'<br><span style="color:#e74c3c">Blocked</span>':''}</td>
       <td><b>${esc(u.via)}</b><br><span class="small">${esc(u.email||u.phone||'')}</span>
       <br><span class="small">Joined: ${when(u.created)}</span></td>
-      <td>${u.level}</td><td><b>${rs(u.coins)}</b></td><td>${rs(u.dep)}</td><td>${rs(u.wd)}</td>
+      <td>${u.level}</td><td><b>${rs(u.coins)}</b></td>
+      <td>${u.wagerLeft ? '<span class="pend">' + rs(u.wagerLeft) + '</span>' : '<span class="done">Poori ✓</span>'}</td>
+      <td>${u.bonusClaimed ? '<span class="done">Mil gaya ✓</span>' : u.level >= 5 ? '<span class="pend">Level 5 hai</span>' : '-'}</td>
+      <td>${rs(u.dep)}</td><td>${rs(u.wd)}</td>
       <td>${u.games}</td><td>${u.wins}</td><td>${when(u.last)}</td></tr>`).join('');
 }
 async function act(id, action) {
@@ -184,10 +219,13 @@ async function act(id, action) {
   try { await api('/api/admin/wallet-action', {method:'POST', body: JSON.stringify({id, action})}); load(); }
   catch(e) { alert(e.message); }
 }
-async function reportDone(id) {
-  if (!confirm('Mark this report as done and remove it?')) return;
-  try { await api('/api/admin/report-done', {method:'POST', body: JSON.stringify({id})}); load(); }
-  catch(e) { alert(e.message); }
+async function reportReply(id, resolve) {
+  const reply = document.getElementById('rep-' + id).value.trim();
+  if (resolve && !reply && !confirm('Jawab khaali hai. Phir bhi OK kar dun?')) return;
+  try {
+    await api('/api/admin/report-reply', {method:'POST', body: JSON.stringify({id, reply, resolve})});
+    load();
+  } catch(e) { alert(e.message); }
 }
 if (KEY) show();
 </script>

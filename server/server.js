@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { attachWs } from './ws.js';
 import { Store, hashPw, checkPw, normPhone, normEmail, clean, validName, levelOf, xpForLevel, dayKey, weekKey, AVATARS, passwordProblem } from './store.js';
-import { SKINS, ADS, VIP_LEVEL, skinOk } from './skins.js';
+import { SKINS, VIP_LEVEL, skinOk } from './skins.js';
 import { OtpBox, OTP, maskDest } from './otp.js';
 import { deliverOtp, emailReady, smsReady } from './mailer.js';
 import { Games, CFG, REACTIONS } from './rooms.js';
@@ -38,26 +38,34 @@ const hub = {
 };
 const games = new Games(store, hub);
 
-const DAILY = [100, 150, 200, 300, 400, 500, 1000];
 const MISSIONS = [
-  { id: 'play', key: 'play', need: 3, reward: 200, label: 'Play 3 games' },
-  { id: 'win', key: 'win', need: 2, reward: 300, label: 'Win 2 games' },
-  { id: 'cap', key: 'cap', need: 5, reward: 250, label: 'Capture 5 tokens' },
+  { id: 'play', key: 'play', need: 3, reward: 0, label: 'Play 3 games' },
+  { id: 'win', key: 'win', need: 2, reward: 0, label: 'Win 2 games' },
+  { id: 'cap', key: 'cap', need: 5, reward: 0, label: 'Capture 5 tokens' },
 ];
 function freshMissions(u) { const d = dayKey(); if (u.missions.day !== d) u.missions = { day: d, p: { play: 0, win: 0, cap: 0 }, claimed: {} }; }
 function publicUser(u) { const level = levelOf(u.xp); return { uid: u.uid, name: u.name, avatar: u.avatar, level, vip: level >= VIP_LEVEL, frame: u.skins?.frame || 'none', picture: u.picture || '', stats: u.stats }; }
-const adsLeft = u => { u.ads ||= { day: '', n: 0 }; if (u.ads.day !== dayKey()) u.ads = { day: dayKey(), n: 0 }; return Math.max(0, ADS.perDay - u.ads.n); };
+const bonusPending = u => walletReqs.some(x => x.userId === u.id && x.type === 'bonus' && x.status === 'pending');
 function publicSelf(u) {
   freshMissions(u); const lv = levelOf(u.xp), today = dayKey(), yest = dayKey(Date.now() - 864e5);
   const streak = u.daily.last === today || u.daily.last === yest ? u.daily.streak : 0;
   return {
-    ...publicUser(u), coins: u.coins, balance: u.coins, xp: u.xp, xpBase: xpForLevel(lv), xpNext: lv >= 100 ? xpForLevel(lv) + 1 : xpForLevel(lv + 1), phone: u.phone, email: u.email, picture: u.picture || '', vip: lv >= VIP_LEVEL, skins: u.skins || { board: 'classic', dice: 'classic', frame: 'none' }, ads: { left: adsLeft(u), max: ADS.perDay, reward: ADS.reward },
-    refillIn: Math.max(0, u.refillAt - Date.now()), canRefill: u.coins < 100 && Date.now() >= u.refillAt,
-    missions: MISSIONS.map(m => ({ id: m.id, label: m.label, need: m.need, have: Math.min(m.need, u.missions.p[m.key] || 0), reward: m.reward, claimed: !!u.missions.claimed[m.id] })),
+    ...publicUser(u), coins: u.coins, balance: u.coins, xp: u.xp, xpBase: xpForLevel(lv), xpNext: lv >= 100 ? xpForLevel(lv) + 1 : xpForLevel(lv + 1), phone: u.phone, email: u.email, picture: u.picture || '', vip: lv >= VIP_LEVEL, skins: u.skins || { board: 'classic', dice: 'classic', frame: 'none' },
+    ads: { left: 0, max: 0, reward: 0 },
+    wagerLeft: Math.max(0, Number(u.wagerLeft || 0)),
+    bonus: { claimed: !!u.bonusClaimed, pending: bonusPending(u), amount: 100, level: 5 },
+    refillIn: Math.max(0, u.refillAt - Date.now()), canRefill: false,
+    missions: MISSIONS.map(m => ({ id: m.id, label: m.label, need: m.need, have: Math.min(m.need, u.missions.p[m.key] || 0), reward: 0, claimed: !!u.missions.claimed[m.id] })),
     unread: Object.values(u.unread || {}).reduce((a, b) => a + b, 0),
     reqIn: u.reqIn.length,
   };
 }
+// Deposit par kitni game khelni paregi: 100 par poori, 100 se zyada aur 500 se kam par 50%, 500 ya zyada par 60%
+const wagerFor = amount => amount <= 100 ? amount : amount < 500 ? Math.ceil(amount * 0.5) : Math.ceil(amount * 0.6);
+const shotOk = s => typeof s === 'string' && s.startsWith('data:[STRIPPED] && s.length > 100 && s.length < 800000;
+const shotHash = s => crypto.createHash('sha256').update(s).digest('hex');
+const shotUsed = hash => walletReqs.some(x => x.shotHash === hash) || store.history.some(x => x.shotHash === hash);
+
 const J = (res, code, obj) => { const b = JSON.stringify(obj); res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...(CORS && { 'Access-Control-Allow-Origin': CORS, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS' }) }); res.end(b); };
 const readBody = (req, max = 20000) => new Promise((ok, no) => { let n = 0; const ch = []; req.on('data', c => { n += c.length; if (n > max) { no(new Error('big')); req.destroy(); } else ch.push(c); }); req.on('end', () => { try { ok(ch.length ? JSON.parse(Buffer.concat(ch).toString()) : {}); } catch { ok({}); } }); req.on('error', no); });
 const ipOf = req => (env.TRUST_PROXY === '1' && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
@@ -78,7 +86,7 @@ async function api(req, res, url) {
   const p = url.pathname, m = req.method;
   if (m === 'OPTIONS') { res.writeHead(204, CORS ? { 'Access-Control-Allow-Origin': CORS, 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET,POST,PATCH,OPTIONS' } : {}); return res.end(); }
   if (p === '/api/health') return J(res, 200, { ok: true, online: online(), max: MAX_ONLINE });
-  if (p === '/api/config') return J(res, 200, { online: online(), max: MAX_ONLINE, google: GOOGLE_CLIENT_ID, facebook: FB_APP_ID && FB_APP_SECRET ? FB_APP_ID : '', fees: CFG.FEES, vipFees: CFG.VIP_FEES, skins: SKINS, vipLevel: VIP_LEVEL, ads: { unit: env.ADMOB_REWARDED_UNIT_ID || 'ca-app-pub-3940256099942544/5224354917', reward: ADS.reward, perDay: ADS.perDay, minWatchMs: ADS.minWatchMs }, supabase: { url: SUPA_URL, anon: SUPA_ANON }, otp: { email: emailReady(), sms: smsReady(), echo: ECHO_OTP, turnMs: CFG.TURN_MS }, reactions: REACTIONS, avatars: AVATARS });
+  if (p === '/api/config') return J(res, 200, { online: online(), max: MAX_ONLINE, google: GOOGLE_CLIENT_ID, facebook: FB_APP_ID && FB_APP_SECRET ? FB_APP_ID : '', fees: CFG.FEES, vipFees: CFG.VIP_FEES, skins: SKINS, vipLevel: VIP_LEVEL, ads: { unit: '', reward: 0, perDay: 0, minWatchMs: 0 }, bonus: { level: 5, amount: 100 }, supabase: { url: SUPA_URL, anon: SUPA_ANON }, otp: { email: emailReady(), sms: smsReady(), echo: ECHO_OTP, turnMs: CFG.TURN_MS }, reactions: REACTIONS, avatars: AVATARS });
   const ip = ipOf(req);
 
   const authLimit = (n = 40) => limited('au' + ip, n, 600e3);
@@ -220,27 +228,46 @@ async function api(req, res, url) {
   }
   if (m === 'GET' && p === '/api/admin/wallet') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
-    return J(res, 200, { list: walletReqs.filter(x => x.status === 'pending').reverse(), history: store.history.slice(-200).reverse() });
+    const pending = walletReqs.filter(x => x.status === 'pending');
+    return J(res, 200, {
+      list: pending.filter(x => x.type !== 'bonus').slice().reverse(),
+      bonus: pending.filter(x => x.type === 'bonus').slice().reverse(),
+      history: store.history.slice(-200).reverse(),
+    });
   }
   if (m === 'GET' && p === '/api/admin/reports') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
     return J(res, 200, { list: (store.reports || []).slice().reverse() });
   }
+  if (m === 'POST' && p === '/api/admin/report-reply') {
+    if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
+    const d = await readBody(req);
+    const r = (store.reports || []).find(x => x.id === d.id);
+    if (!r) return J(res, 404, { error: 'Report not found' });
+    r.reply = clean(d.reply, 1000);
+    r.status = d.resolve ? 'resolved' : 'pending';
+    r.repliedAt = Date.now();
+    store.touch(); store.flush();
+    const u = store.users.get(r.userId); if (u) hub.userChanged(u);
+    return J(res, 200, { ok: true });
+  }
   if (m === 'POST' && p === '/api/admin/report-done') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
     const d = await readBody(req);
-    store.reports = (store.reports || []).filter(x => x.id !== d.id);
+    const r = (store.reports || []).find(x => x.id === d.id);
+    if (r) { r.status = 'resolved'; r.repliedAt = Date.now(); }
     store.touch(); store.flush();
     return J(res, 200, { ok: true });
   }
   if (m === 'GET' && p === '/api/admin/users') {
     if (!ADMIN_KEY || req.headers['x-admin-key'] !== ADMIN_KEY) return J(res, 403, { error: 'no' });
     const tot = {};
-    for (const h of store.history) { if (h.status !== 'approved') continue; const t = tot[h.userId] ||= { dep: 0, wd: 0 }; if (h.type === 'deposit') t.dep += h.amount; else t.wd += h.amount; }
+    for (const h of store.history) { if (h.status !== 'approved') continue; const t = tot[h.userId] ||= { dep: 0, wd: 0 }; if (h.type === 'deposit') t.dep += h.amount; else if (h.type === 'withdraw') t.wd += h.amount; }
     const list = [...store.users.values()].map(u => ({
       uid: u.uid, name: u.name, coins: u.coins, level: levelOf(u.xp), online: conns.has(u.id), last: u.last, created: u.created,
       via: u.google ? 'Google' : u.fb ? 'Facebook' : u.phone ? 'Mobile' : u.email ? 'Email' : 'Guest',
       email: u.email || '', phone: u.phone || '', blocked: !!u.blocked,
+      wagerLeft: Math.max(0, Number(u.wagerLeft || 0)), bonusClaimed: !!u.bonusClaimed,
       dep: tot[u.id]?.dep || 0, wd: tot[u.id]?.wd || 0, games: u.stats?.games || 0, wins: u.stats?.wins || 0,
     })).sort((a, b) => (b.online - a.online) || (b.last - a.last));
     return J(res, 200, { list, total: list.length, google: list.filter(x => x.via === 'Google').length, online: online() });
@@ -251,14 +278,22 @@ async function api(req, res, url) {
     const rq = walletReqs.find(x => x.id === d.id); if (!rq) return J(res, 404, { error: 'Not found' });
     const u = store.users.get(rq.userId); if (!u) return J(res, 404, { error: 'User not found' });
     if (d.action === 'approve') {
-      if (rq.type === 'deposit') { u.coins += rq.amount; }
+      if (rq.type === 'deposit') {
+        u.coins += rq.amount;
+        u.wagerLeft = Math.max(0, Number(u.wagerLeft || 0)) + wagerFor(rq.amount);
+      } else if (rq.type === 'bonus') {
+        if (u.bonusClaimed) return J(res, 400, { error: 'Is user ko bonus pehle mil chuka hai' });
+        u.coins += 100;
+        u.bonusClaimed = true;
+      }
       rq.status = 'approved';
     } else {
       if (rq.type === 'withdraw') { u.coins += rq.amount; }
       rq.status = 'rejected';
     }
-    const { shot, ...rec } = rq;
-    store.history.push({ ...rec, decidedAt: Date.now() });
+    // Screenshot history me bhi rahega, taake baad me proof rahe
+    store.history.push({ ...rq, decidedAt: Date.now() });
+    if (store.history.length > 2000) store.history.splice(0, store.history.length - 2000);
     walletReqs.splice(walletReqs.indexOf(rq), 1);
     store.touch(); store.flush(); hub.userChanged(u);
     return J(res, 200, { ok: true });
@@ -269,25 +304,47 @@ async function api(req, res, url) {
   // ---- Wallet - Deposit / Withdraw ----
   if (m === 'POST' && p === '/api/wallet/deposit-request') {
     const d = await readBody(req, 900000);
-    const amount = Number(d.amount || 0);
-    if (!amount || amount < 50) return J(res, 400, { error: 'Minimum deposit is 50' });
-    if (!d.txid) return J(res, 400, { error: 'Please enter Transaction ID' });
+    const amount = Math.floor(Number(d.amount || 0));
+    if (!amount || amount < 100) return J(res, 400, { error: 'Kam se kam 100 ka deposit hota hai' });
+    const bank = clean(d.bank || d.method, 30);
+    if (!['Easypaisa', 'Upaisa'].includes(bank)) return J(res, 400, { error: 'Sirf Easypaisa ya Upaisa par deposit hota hai' });
+    if (!d.txid) return J(res, 400, { error: 'Transaction ID likho' });
+    if (!clean(d.sender, 40) || !clean(d.senderPhone, 20)) return J(res, 400, { error: 'Apna naam aur number likho' });
+    if (!shotOk(d.shot)) return J(res, 400, { error: 'Screenshot sahi nahi laga, dobara lagao' });
     const txid = String(d.txid).trim().toUpperCase();
-    if (walletReqs.some(x => String(x.txid || '').toUpperCase() === txid) || store.history.some(x => String(x.txid || '').toUpperCase() === txid)) return J(res, 400, { error: 'This Transaction ID has already been used.' });
-    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'deposit', amount, txid, sender: clean(d.sender, 40), senderPhone: clean(d.senderPhone, 20), bank: clean(d.bank || d.method, 30), shot: typeof d.shot === 'string' && d.shot.startsWith('data:[STRIPPED]') && d.shot.length < 800000 ? d.shot : '', status: 'pending', createdAt: Date.now() });
+    if (walletReqs.some(x => String(x.txid || '').toUpperCase() === txid) || store.history.some(x => String(x.txid || '').toUpperCase() === txid)) return J(res, 400, { error: 'Ye Transaction ID pehle istemal ho chuki hai' });
+    const hash = shotHash(d.shot);
+    if (shotUsed(hash)) return J(res, 400, { error: 'Ye screenshot pehle bheja ja chuka hai, naya screenshot lagao' });
+    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'deposit', amount, txid, sender: clean(d.sender, 40), senderPhone: clean(d.senderPhone, 20), bank, shot: d.shot, shotHash: hash, status: 'pending', createdAt: Date.now() });
     store.touch(); store.flush();
     return J(res, 200, { ok: true });
   }
   if (m === 'POST' && p === '/api/wallet/withdraw-request') {
     const d = await readBody(req);
-    const amount = Number(d.amount || 0);
-    if (!amount || amount < 200) return J(res, 400, { error: 'Minimum withdraw is 200' });
-    if (amount > me.coins) return J(res, 400, { error: 'Not enough coins' });
-    if (!d.account) return J(res, 400, { error: 'Please enter account number' });
+    const amount = Math.floor(Number(d.amount || 0));
+    const left = Math.max(0, Number(me.wagerLeft || 0));
+    if (left > 0) return J(res, 400, { error: 'Pehle Rs. ' + left + ' ki game aur khelo, phir withdraw hoga' });
+    if (!amount || amount < 200) return J(res, 400, { error: 'Kam se kam 200 nikaal sakte ho' });
+    if (amount > me.coins) return J(res, 400, { error: 'Balance kam hai' });
+    if (!d.account) return J(res, 400, { error: 'Apna number likho' });
     me.coins -= amount;
-    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'withdraw', amount, method: String(d.method || ''), account: String(d.account || ''), status: 'pending', createdAt: Date.now() });
+    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'withdraw', amount, method: clean(d.method, 30), account: clean(d.account, 80), status: 'pending', createdAt: Date.now() });
     store.touch(); store.flush(); hub.userChanged(me);
     return J(res, 200, { ok: true });
+  }
+  if (m === 'POST' && p === '/api/bonus/claim') {
+    const d = await readBody(req, 900000);
+    if (levelOf(me.xp) < 5) return J(res, 400, { error: 'Bonus Level 5 par milega. Tum abhi Level ' + levelOf(me.xp) + ' par ho' });
+    if (me.bonusClaimed) return J(res, 400, { error: 'Tumhe Level 5 bonus pehle mil chuka hai' });
+    if (bonusPending(me)) return J(res, 400, { error: 'Bonus ki request pehle ja chuki hai, admin ke OK ka intezar karo' });
+    const phone = clean(d.phone, 20);
+    if (!phone) return J(res, 400, { error: 'Apna number likho' });
+    if (!shotOk(d.shot)) return J(res, 400, { error: 'Level ka screenshot sahi nahi laga, dobara lagao' });
+    const hash = shotHash(d.shot);
+    if (shotUsed(hash)) return J(res, 400, { error: 'Ye screenshot pehle bheja ja chuka hai, naya screenshot lagao' });
+    walletReqs.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, userName: me.name, userUid: me.uid, type: 'bonus', amount: 100, level: levelOf(me.xp), phone, senderPhone: phone, shot: d.shot, shotHash: hash, status: 'pending', createdAt: Date.now() });
+    store.touch(); store.flush(); hub.userChanged(me);
+    return J(res, 200, { ok: true, me: publicSelf(me) });
   }
   if (m === 'GET' && p === '/api/wallet/history') {
     return J(res, 200, { list: [...store.history, ...walletReqs].filter(x => x.userId === me.id).slice(-20).reverse().map(x => ({ type: x.type, amount: x.amount, status: x.status, createdAt: x.createdAt })) });
@@ -298,10 +355,15 @@ async function api(req, res, url) {
     const text = clean(d.text, 1000);
     if (!text || text.length < 5) return J(res, 400, { error: 'Please write your problem clearly' });
     store.reports ||= [];
-    store.reports.push({ id: crypto.randomBytes(8).toString('hex'), uid: me.uid, name: me.name, cat: clean(d.cat, 30) || 'Other', text, status: 'new', createdAt: Date.now() });
-    if (store.reports.length > 500) store.reports.shift();
+    store.reports.push({ id: crypto.randomBytes(8).toString('hex'), userId: me.id, uid: me.uid, name: me.name, cat: clean(d.cat, 30) || 'Other', text, reply: '', status: 'pending', createdAt: Date.now() });
+    if (store.reports.length > 500) store.reports.splice(0, store.reports.length - 500);
     store.touch(); store.flush();
     return J(res, 200, { ok: true });
+  }
+  if (m === 'GET' && p === '/api/my-reports') {
+    const list = (store.reports || []).filter(x => x.userId === me.id || x.uid === me.uid).slice().reverse()
+      .map(x => ({ id: x.id, cat: x.cat, text: x.text, reply: x.reply || '', status: x.status === 'resolved' ? 'resolved' : 'pending', createdAt: x.createdAt }));
+    return J(res, 200, { list });
   }
   if (m === 'GET' && p === '/api/me') return J(res, 200, { me: publicSelf(me) });
   if (m === 'POST' && p === '/api/logout') { store.dropSession((req.headers.authorization || '').slice(7)); return J(res, 200, { ok: true }); }
@@ -337,16 +399,8 @@ async function api(req, res, url) {
     const x = r.rec.data; if ((x.kind === 'email' ? store.byEmail : store.byPhone).has(x.value)) return J(res, 409, { error: 'That contact is already linked to an account.' });
     me[x.kind] = x.value; (x.kind === 'email' ? store.byEmail : store.byPhone).set(x.value, me); store.touch(); return J(res, 200, { me: publicSelf(me) });
   }
-  if (m === 'POST' && p === '/api/ad/start') {
-    if (adsLeft(me) <= 0) return J(res, 400, { error: 'Daily ad limit reached. Come back tomorrow!' });
-    me.adTicket = { id: crypto.randomBytes(12).toString('hex'), t: Date.now() }; return J(res, 200, { ticket: me.adTicket.id, minWatchMs: ADS.minWatchMs, left: adsLeft(me) });
-  }
-  if (m === 'POST' && p === '/api/ad/claim') {
-    const d = await readBody(req); const tk = me.adTicket; me.adTicket = null;
-    if (!tk || tk.id !== d.ticket) return J(res, 400, { error: 'Ad not available, try later.' });
-    if (Date.now() - tk.t < ADS.minWatchMs) return J(res, 400, { error: 'Please watch the full ad to earn the reward.' });
-    if (adsLeft(me) <= 0) return J(res, 400, { error: 'Daily ad limit reached. Come back tomorrow!' });
-    me.ads.n++; me.xp += ADS.reward; store.touch(); return J(res, 200, { reward: ADS.reward, me: publicSelf(me) });
+  if (m === 'POST' && (p === '/api/ad/start' || p === '/api/ad/claim')) {
+    return J(res, 400, { error: 'Ads band kar diye gaye hain. XP sirf paisay wali game jeetne par milti hai.' });
   }
   if (m === 'POST' && p === '/api/skin/equip') {
     const d = await readBody(req); const lv = levelOf(me.xp);
@@ -360,9 +414,7 @@ async function api(req, res, url) {
     return J(res, 400, { error: 'Free refill is disabled. Balance only comes from Wallet.' });
   }
   if (m === 'POST' && p === '/api/missions/claim') {
-    const d = await readBody(req); freshMissions(me); const ms = MISSIONS.find(x => x.id === d.id);
-    if (!ms || me.missions.claimed[ms.id] || (me.missions.p[ms.key] || 0) < ms.need) return J(res, 400, { error: 'This mission is not complete yet.' });
-    me.missions.claimed[ms.id] = true; me.xp += ms.reward; store.touch(); return J(res, 200, { reward: ms.reward, me: publicSelf(me) });
+    return J(res, 400, { error: 'Missions se XP nahi milti. XP sirf paisay wali game jeetne par milti hai.' });
   }
   if (m === 'GET' && p === '/api/leaderboard') {
     const t = url.searchParams.get('type'); const wk = weekKey();
@@ -502,4 +554,5 @@ function shutdown() { store.flush(); process.exit(0); }
 process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
 await store.loadRemote();
 walletReqs = store.wallet;
+store.reports ||= [];
 server.listen(PORT, () => console.log(`\n  🎲 Pomi Ludo server running at: http://localhost:${PORT}\n     Max online players: ${MAX_ONLINE} | Data: ${store.file}\n`));

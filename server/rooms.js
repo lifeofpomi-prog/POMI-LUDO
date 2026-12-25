@@ -26,7 +26,6 @@ export class Games {
   inGame(uid) { const r = this.userRoom.get(uid); return !!r && r.status === 'playing'; }
   pub(u) { const level = levelOf(u.xp); return { uid: u.uid, name: u.name, avatar: u.avatar, level, vip: level >= VIP_LEVEL, frame: u.skins?.frame || 'none' }; }
 
-  // ---------- validation ----------
   norm(o = {}) {
     const mode = ['quick', 'classic', 'master'].includes(o.mode) ? o.mode : 'quick';
     const teams = !!o.teams; const players = teams ? 4 : ([2, 3, 4].includes(o.players) ? o.players : 4);
@@ -34,12 +33,11 @@ export class Games {
     return { mode, teams, players, fee };
   }
   checkFee(u, fee) {
-    if (fee > 0 && u.coins < fee) return 'You do not have enough coins for this table. Collect free coins or choose a smaller table.';
+    if (fee > 0 && u.coins < fee) return 'You do not have enough balance for this table. Deposit from Wallet or choose a smaller table.';
     if (fee >= CFG.VIP_FEES[0] && levelOf(u.xp) < 5) return 'VIP rooms unlock at Level 5.';
     return null;
   }
 
-  // ---------- auto match (real players only — no computer players online) ----------
   queue(uid, o) {
     const u = this.store.users.get(uid); if (!u) return 'Please log in again.';
     if (this.userRoom.has(uid)) { const r = this.userRoom.get(uid); if (r.status === 'playing') return 'You are already in a game.'; this.leave(uid); }
@@ -71,7 +69,6 @@ export class Games {
     if (!silent) this.hub.send(uid, { type: 'queue_cancelled' });
   }
 
-  // ---------- private rooms ----------
   _code() { for (;;) { const c = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[crypto.randomInt(32)]).join(''); if (!this.codes.has(c)) return c; } }
   createPrivate(uid, o) {
     const u = this.store.users.get(uid); if (!u) return 'Please log in again.';
@@ -112,7 +109,6 @@ export class Games {
     return null;
   }
 
-  // ---------- local lifecycle ----------
   leave(uid) {
     this.cancelQueue(uid, true);
     const room = this.userRoom.get(uid); if (!room) return;
@@ -132,7 +128,11 @@ export class Games {
     else { const pool = shuffle([...E.seatsFor(players)]); humans.forEach((uid, i) => seatOf.set(uid, pool[i])); }
     for (const uid of humans) {
       const u = this.store.users.get(uid); const seat = seatOf.get(uid);
-      if (fee > 0) u.coins -= fee;
+      if (fee > 0) {
+        u.coins -= fee;
+        // Deposit wali shart: jitni fee ki game kheli, utni shart kam
+        u.wagerLeft = Math.max(0, (u.wagerLeft || 0) - fee);
+      }
       room.seats[seat] = { seat, userId: uid, ...this.pub(u), connected: !!this.hub.isOnline(uid), auto: false, left: false };
       this.userRoom.set(uid, room); this.hub.userChanged(u);
     }
@@ -148,7 +148,6 @@ export class Games {
     const st = room.st; const pool = room.fee * room.players; const prize = Math.floor(pool * (1 - CFG.COMMISSION));
     return {
       rid: room.id, code: room.code, mode: room.mode, teams: room.teams, players: room.players, fee: room.fee, prize, me: mine?.seat ?? -1,
-      // the robot flag is only ever sent to the player it belongs to
       autoMe: !!mine?.auto,
       seats: Object.values(room.seats).map(s => ({ seat: s.seat, uid: s.uid, name: s.name, avatar: s.avatar, level: s.level, vip: s.vip, frame: s.frame, bot: false, connected: s.connected })),
       st: this.pubState(st), deadline: room.deadline, now: Date.now(), startAt: room.startAt, status: room.status,
@@ -158,7 +157,6 @@ export class Games {
   _broadcast(room, msg) { for (const s of Object.values(room.seats)) if (s.userId && !s.left) this.hub.send(s.userId, msg); }
   _autoNotice(info, on) { if (info.userId) this.hub.send(info.userId, { type: 'g_auto', on }); }
 
-  // ---------- turn engine ----------
   _pad(events) {
     let pad = 0;
     for (const e of events) {
@@ -168,10 +166,6 @@ export class Games {
     }
     return pad;
   }
-  /**
-   * Every human gets TURN_MS (15 s) for each action. If the time runs out a robot plays for that seat from then on
-   * (privately flagged — opponents just see a normal player) until the owner taps the screen to take control back.
-   */
   _schedule(room, pad = 0) {
     clearTimeout(room.timer); if (room.status !== 'playing') return;
     if (Date.now() - room.started > CFG.MAX_GAME_MS) return this._end(room, E.finishGame(room.st, null, 'time'));
@@ -203,7 +197,6 @@ export class Games {
     if (seat.auto) { seat.auto = false; this._autoNotice(seat, false); }
     this._run(room, () => (kind === 'roll' ? E.rollDice(room.st, die()) : E.moveToken(room.st, token, v)));
   }
-  /** Player taps the screen while the robot is playing: control returns immediately. */
   resume(uid) {
     const room = this.userRoom.get(uid); if (!room || room.status !== 'playing') return;
     const seat = Object.values(room.seats).find(s => s.userId === uid); if (!seat || seat.left || !seat.auto) return;
@@ -211,7 +204,6 @@ export class Games {
     if (room.st.turn === seat.seat) { room.deadline = Date.now() + 600; this._schedule(room, 600); }
   }
 
-  // ---------- end of game / rewards ----------
   _end(room, ev, pad = 0) {
     if (room.status !== 'playing') return; room.status = 'over'; clearTimeout(room.timer);
     const over = ev.find(e => e.t === 'over'); const st = room.st;
@@ -219,27 +211,26 @@ export class Games {
     const winners = over.winners, rewards = {}; let paidOut = 0;
     for (const info of Object.values(room.seats)) {
       if (!info.userId) continue; const u = this.store.users.get(info.userId); if (!u) continue;
-      // A player who is not in control when the game ends (robot playing / left / disconnected) forfeits every reward.
       const notInControl = info.left || info.auto || !info.connected;
       const won = winners.includes(info.seat); const caps = st.captures[info.seat] || 0;
       const share = won && room.fee > 0 ? Math.floor(prize / winners.length) : 0;
-      let coins = notInControl ? 0 : share, xp = notInControl ? 0 : won ? 100 : 30; // win = 100 XP, loss = 30 XP
+      // XP sirf paisay wali game jeetne par. Free game ya haarne par XP nahi barhti.
+      let coins = notInControl ? 0 : share, xp = (!notInControl && won && room.fee > 0) ? 100 : 0;
       const lvOld = levelOf(u.xp); u.coins += coins; paidOut += coins; u.xp += xp; const lvNew = levelOf(u.xp);
-      let bonus = 0; if (lvNew > lvOld) { let bonus = 0;; u.coins += bonus; }
+      const bonus = 0;
       const credit = !notInControl; const wk = weekKey(); if (u.week.k !== wk) u.week = { k: wk, wins: 0 };
       u.stats.games++; if (won && credit) { u.stats.wins++; u.week.wins++; } u.stats.captures += caps; u.stats.home += E.homeCount(st, info.seat);
       const dk = dayKey(); if (u.missions.day !== dk) u.missions = { day: dk, p: { play: 0, win: 0, cap: 0 }, claimed: {} };
       u.missions.p.play++; if (won && credit) u.missions.p.win++; u.missions.p.cap += caps;
       const unlocks = unlockedBetween(lvOld, lvNew);
       for (const o of Object.values(room.seats)) if (o.userId && o.userId !== info.userId) { u.recent = [o.userId, ...(u.recent || []).filter(x => x !== o.userId)].slice(0, 20); }
-      rewards[info.seat] = { coins, xp, levelUp: lvNew > lvOld ? lvNew : 0, bonus, vipUnlocked: lvOld < VIP_LEVEL && lvNew >= VIP_LEVEL, unlocks, forfeited: notInControl, lostCoins: notInControl ? share : 0 };
+      rewards[info.seat] = { coins, xp, levelUp: lvNew > lvOld ? lvNew : 0, bonus, vipUnlocked: lvOld < VIP_LEVEL && lvNew >= VIP_LEVEL, bonusReady: lvNew >= VIP_LEVEL && !u.bonusClaimed, unlocks, forfeited: notInControl, lostCoins: notInControl ? share : 0 };
       this.userRoom.delete(info.userId); this.hub.userChanged(u);
     }
-    // Everything that was not paid out (commission, forfeited winnings, rounding) belongs to the game owner.
     if (room.fee > 0) this.store.stats.house = (this.store.stats.house || 0) + (pool - paidOut);
     over.rewards = rewards; over.prize = prize; over.fee = room.fee;
-        this.store.bets = this.store.bets || [];
-    this.store.bets.push({
+    this.store.bets = this.store.bets || [];
+    if (room.fee > 0) this.store.bets.push({
       t: Date.now(), mode: room.mode, players: room.players, teams: !!room.teams, fee: room.fee, prize,
       list: Object.values(room.seats).filter(s => s.userId).map(s => ({
         uid: s.uid, name: s.name, won: winners.includes(s.seat), got: rewards[s.seat]?.coins || 0,
@@ -258,7 +249,6 @@ export class Games {
     this.hub.send(uid, { type: 'room_left' });
     const active = Object.values(room.seats).filter(s => s.userId && !s.left);
     if (!active.length) return this._destroy(room);
-    // Everybody else has left: the remaining side wins.
     const sides = room.teams ? new Set(active.map(s => E.teamOf(s.seat))) : null;
     if (room.teams ? sides.size === 1 : active.length === 1) {
       const winners = room.teams ? room.st.seats.filter(x => E.teamOf(x) === [...sides][0]) : [active[0].seat];
@@ -267,7 +257,6 @@ export class Games {
     this._broadcast(room, { type: 'g_presence', seat: seat.seat, connected: false, left: true });
   }
 
-  // ---------- chat / presence ----------
   chat(uid, text) { const room = this.userRoom.get(uid); if (!room || room.status === 'lobby') return; const s = Object.values(room.seats).find(x => x.userId === uid); const t = clean(text, 50); if (s && t) this._broadcast(room, { type: 'g_chat', seat: s.seat, text: t }); }
   react(uid, emoji) { const room = this.userRoom.get(uid); if (!room || room.status === 'lobby' || !REACTIONS.includes(emoji)) return; const s = Object.values(room.seats).find(x => x.userId === uid); if (s) this._broadcast(room, { type: 'g_react', seat: s.seat, emoji }); }
   disconnected(uid) {
